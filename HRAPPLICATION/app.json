@@ -1,12 +1,13 @@
 {
   "expo": {
     "name": "CT Check in",
-    "slug": "hrapplication",
-    "version": "1.0.0",
+    "slug": "ct-check-me",
+    "owner": "hayse",
+    "version": "1.0.3",
     "icon": "./assets/icon.png",
     "orientation": "portrait",
     "ios": {
-      "bundleIdentifier": "com.hrd.hrapplication",
+      "bundleIdentifier": "ctverify.com.checkme",
       "supportsTablet": false,
       "infoPlist": {
         "NSAppTransportSecurity": {
@@ -16,13 +17,14 @@
       "appleTeamId": "2WV3R3Q3U9"
     },
     "android": {
-      "package": "com.hrd.hrapplication",
+      "package": "ctverify.com.checkme",
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO",
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACCESS_FINE_LOCATION"
-      ]
+      ],
+      "versionCode": 3
     },
     "plugins": [
       "expo-document-picker",
@@ -45,6 +47,11 @@
           "locationAlwaysAndWhenInUsePermission": "Allow $(PRODUCT_NAME) to use your location to verify campus check-in."
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "607cac53-676c-4ecc-97dc-006b1ca5291b"
+      }
+    }
   }
 }
