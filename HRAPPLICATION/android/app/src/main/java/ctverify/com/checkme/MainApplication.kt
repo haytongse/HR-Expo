@@ -1,4 +1,4 @@
-package com.hrd.hrapplication
+package ctverify.com.checkme
 
 import android.app.Application
 import android.content.res.Configuration

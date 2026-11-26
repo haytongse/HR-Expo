@@ -3,7 +3,7 @@
     "name": "CT Check in",
     "slug": "ct-check-me",
     "owner": "hayse",
-    "version": "1.0.3",
+    "version": "1.0.2",
     "icon": "./assets/icon.png",
     "orientation": "portrait",
     "ios": {
@@ -14,7 +14,8 @@
           "NSAllowsArbitraryLoads": true
         }
       },
-      "appleTeamId": "2WV3R3Q3U9"
+      "appleTeamId": "2WV3R3Q3U9",
+      "buildNumber": "2"
     },
     "android": {
       "package": "ctverify.com.checkme",
@@ -24,7 +25,7 @@
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACCESS_FINE_LOCATION"
       ],
-      "versionCode": 3
+      "versionCode": 6
     },
     "plugins": [
       "expo-document-picker",
