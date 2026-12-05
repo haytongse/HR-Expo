@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react'
-import { View, Text, StyleSheet, ScrollView, KeyboardAvoidingView, Platform } from 'react-native'
+import React, { useState, useEffect, useRef } from 'react'
+import { View, Text, StyleSheet, ScrollView, KeyboardAvoidingView, Platform, Keyboard } from 'react-native'
 import NetInfo, { NetInfoStateType } from '@react-native-community/netinfo'
 import { useAuthViewModel } from '../../../viewmodels/useAuthViewModel'
 import AppButton from '../../components/AppButton'
@@ -12,6 +12,25 @@ export default function LoginScreen({ navigation }: any) {
   const [password, setPassword] = useState('')
   const [wifiSsid, setWifiSsid] = useState<string | null>(null)
   const { login, isLoading, error } = useAuthViewModel()
+  const scrollRef = useRef<ScrollView>(null)
+  const passwordY = useRef(0)
+  const passwordFocused = useRef(false)
+  const [keyboardPadding, setKeyboardPadding] = useState(0)
+
+  useEffect(() => {
+    const showSub = Keyboard.addListener('keyboardDidShow', (e) => {
+      if (Platform.OS === 'android') {
+        setKeyboardPadding(e.endCoordinates.height)
+        if (passwordFocused.current) {
+          setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100)
+        }
+      }
+    })
+    const hideSub = Keyboard.addListener('keyboardDidHide', () => {
+      setKeyboardPadding(0)
+    })
+    return () => { showSub.remove(); hideSub.remove() }
+  }, [])
 
   useEffect(() => {
     NetInfo.configure({ shouldFetchWiFiSSID: true })
@@ -42,7 +61,7 @@ export default function LoginScreen({ navigation }: any) {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView style={styles.container} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={scrollRef} style={styles.container} contentContainerStyle={[styles.content, Platform.OS === 'android' && { paddingBottom: keyboardPadding }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
           <View style={styles.logoBox}><Text style={styles.logoText}>HR</Text></View>
           <Text style={styles.title}>Welcome Back</Text>
@@ -61,7 +80,18 @@ export default function LoginScreen({ navigation }: any) {
         </View>
 
         <AppInput label="Email or Phone" placeholder="your@email.com or 08x-xxx-xxxx" value={identifier} onChangeText={setIdentifier} autoCapitalize="none" leftIcon="user" />
-        <AppInput label="Password" placeholder="••••••••" value={password} onChangeText={setPassword} isPassword leftIcon="lock" />
+        <View onLayout={e => { passwordY.current = e.nativeEvent.layout.y }}>
+          <AppInput
+            label="Password"
+            placeholder="••••••••"
+            value={password}
+            onChangeText={setPassword}
+            isPassword
+            leftIcon="lock"
+            onFocus={() => { passwordFocused.current = true }}
+            onBlur={() => { passwordFocused.current = false }}
+          />
+        </View>
         {error && <Text style={styles.err}>{error}</Text>}
         <AppButton title="Sign In" onPress={handleLogin} loading={isLoading} fullWidth style={styles.btn} />
       </ScrollView>
@@ -71,7 +101,7 @@ export default function LoginScreen({ navigation }: any) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F8FAFC' },
-  content: { flexGrow: 1, padding: 24, justifyContent: 'center' },
+  content: { flexGrow: 1, padding: 24, paddingTop: 80 },
   header: { alignItems: 'center', marginBottom: 32 },
   logoBox: { width: 72, height: 72, borderRadius: 20, backgroundColor: '#6366F1', alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
   logoText: { fontSize: 28, fontWeight: '800', color: '#fff' },

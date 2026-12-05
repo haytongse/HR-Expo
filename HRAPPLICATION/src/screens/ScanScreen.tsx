@@ -3,11 +3,12 @@ import {
   View, Text, StyleSheet, TouchableOpacity, Modal,
   ActivityIndicator, StatusBar, Animated, Platform, useWindowDimensions, Easing,
 } from 'react-native'
+import { launchImageLibrary } from 'react-native-image-picker'
 import { useNavigation } from '@react-navigation/native'
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs'
 import { useSelector, useDispatch } from 'react-redux'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { CameraView } from 'expo-camera'
+import { CameraView, scanFromURLAsync } from 'expo-camera'
 import * as ExpoLocation from 'expo-location'
 import NetInfo, { NetInfoStateType } from '@react-native-community/netinfo'
 import { useAttendanceViewModel } from '../viewmodels/useAttendanceViewModel'
@@ -63,6 +64,9 @@ function extractCodeFromQR(value: string, campuses: Campus[]): Campus | null {
   match = campuses.find(c => c.code === trimmed)
   if (match) return match
   match = campuses.find(c => c.code.toLowerCase() === trimmed.toLowerCase())
+  if (match) return match
+  // Match by numeric database id (e.g. QR generated with campus id directly)
+  match = campuses.find(c => String(c.id) === trimmed)
   if (match) return match
   try {
     const url = new URL(trimmed)
@@ -257,21 +261,40 @@ export default function ScanScreen() {
 
   const dismissAlert = useCallback(() => setAlertMsg(null), [])
 
+  const handleUploadQR = async () => {
+    launchImageLibrary({ mediaType: 'photo', quality: 1 }, async (res) => {
+      if (res.didCancel || !res.assets?.length) return
+      const uri = res.assets[0].uri
+      if (!uri) return
+      try {
+        const results = await scanFromURLAsync(uri, ['qr'])
+        if (!results.length) {
+          setAlertMsg('No QR code found in the selected image.')
+          return
+        }
+        handleScan(results[0].data)
+      } catch {
+        setAlertMsg('Could not read QR code from image.')
+      }
+    })
+  }
+
   const handleScan = (code: string) => {
     if (alertMsg) return
     if (campuses.length === 0) {
       setAlertMsg('Campus data not loaded.\nClose the scanner and tap Retry.')
       return
     }
+    console.log('[QR] raw value:', JSON.stringify(code))
+    console.log('[QR] campuses:', campuses.map(c => ({ id: c.id, code: c.code, publicId: c.publicId })))
     const campus = extractCodeFromQR(code, campuses)
     if (!campus) {
-      setAlertMsg('QR code not recognized.\nThis QR does not match any campus.')
+      setAlertMsg(`QR code not recognized.\nScanned: "${code.trim().slice(0, 80)}"\nThis QR does not match any campus.`)
       return
     }
-    if (currentUser?.role !== 'admin' && currentUser?.campusId && Number(campus.id) !== Number(currentUser.campusId)) {
-      setAlertMsg(`You are not assigned to this campus.\nYour campus does not match the scanned QR code.`)
-      return
-    }
+    // Campus ownership is enforced by the backend (/check-ins store) using the
+    // server-side user record — skipping the stale Redux check here avoids false
+    // rejections when the admin just changed the user's campus assignment.
     if (campus.wifis && campus.wifis.length > 0 && !currentUser?.allowWifi && !currentUser?.allowOutside && !currentUser?.noCheckOut) {
       const matched = wifiSsid && campus.wifis.some(
         w => w.wifiName.trim().toLowerCase() === wifiSsid.trim().toLowerCase()
@@ -604,6 +627,14 @@ export default function ScanScreen() {
               >
                 <FontAwesome5 iconStyle="solid" name={torchOn ? 'bolt' : 'bolt'} size={22} color={torchOn ? '#FBBF24' : '#fff'} />
                 <Text style={[styles.scanControlTxt, torchOn && { color: '#FBBF24' }]}>{t('scan_flash')}</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.scanControlBtn}
+                onPress={handleUploadQR}
+              >
+                <FontAwesome5 iconStyle="solid" name="image" size={22} color="#fff" />
+                <Text style={styles.scanControlTxt}>{t('scan_upload')}</Text>
               </TouchableOpacity>
             </View>
           </View>

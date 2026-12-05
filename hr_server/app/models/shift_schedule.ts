@@ -37,4 +37,7 @@ export default class ShiftSchedule extends BaseModel {
 
   @column()
   declare allowTimeSecondScan: number | null
+
+  @column()
+  declare campusId: number | null
 }
