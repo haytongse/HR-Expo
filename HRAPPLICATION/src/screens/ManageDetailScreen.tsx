@@ -431,7 +431,7 @@ function CampusesSection({ onRegisterAdd }: { onRegisterAdd?: (fn: () => void) =
 
 // ─── Users Section ────────────────────────────────────────────────────────────
 function UsersSection({ onRegisterAdd, highlightUserId }: { onRegisterAdd?: (fn: () => void) => void; highlightUserId?: number }) {
-  const { users, isLoading, loadUsers, createUser, updateUser, deleteUser, campuses, loadCampuses, shifts, loadShifts, assignUserToShift } = useAdminViewModel()
+  const { users, isLoading, loadUsers, createUser, updateUser, deleteUser, campuses, loadCampuses, shifts, loadShifts, assignUserToShift, getRotation, upsertRotation, deleteRotation } = useAdminViewModel()
   const { showAlert: showConfirm, alertProps: confirmProps } = useAlert()
   const { showAlert: showAssignConfirm, alertProps: assignConfirmProps } = useAlert()
   const insets = useSafeAreaInsets()
@@ -464,11 +464,40 @@ function UsersSection({ onRegisterAdd, highlightUserId }: { onRegisterAdd?: (fn:
   const [assignItem, setAssignItem]         = useState<User | null>(null)
   const [selectedShiftId, setSelectedShiftId] = useState<number | null>(null)
 
+  // Rotation modal state
+  const [rotationModal, setRotationModal]   = useState(false)
+  const [rotationUser, setRotationUser]     = useState<User | null>(null)
+  const [rotShiftAId, setRotShiftAId]       = useState<number | null>(null)
+  const [rotShiftBId, setRotShiftBId]       = useState<number | null>(null)
+  const [rotStartDate, setRotStartDate]     = useState('')
+  const [rotPeriodDays, setRotPeriodDays]   = useState(7)
+  const [rotEnabled, setRotEnabled]         = useState(true)
+  const [rotLoading, setRotLoading]         = useState(false)
+  const [userRotations, setUserRotations]   = useState<Record<number, boolean>>({}) // userId → hasRotation
+
   const { showAlert, alertProps } = useAlert()
   const [checkInUserIds, setCheckInUserIds] = useState<Set<number>>(new Set())
 
+  const loadRotationFlags = async (userList: typeof users) => {
+    const flags: Record<number, boolean> = {}
+    await Promise.all(userList.map(async u => {
+      try {
+        const r = await getRotation(u.id)
+        flags[u.id] = !!(r && r.enabled)
+      } catch { flags[u.id] = false }
+    }))
+    setUserRotations(flags)
+  }
+
   useEffect(() => {
-    loadUsers(); loadCampuses(); loadShifts()
+    loadUsers().then(async () => {
+      // users state may not update synchronously; re-fetch to get the list for flags
+      try {
+        const list = await adminService.getUsers()
+        await loadRotationFlags(list)
+      } catch {}
+    })
+    loadCampuses(); loadShifts()
     const now = new Date()
     const y = now.getFullYear()
     const m = now.getMonth() + 1
@@ -627,6 +656,50 @@ function UsersSection({ onRegisterAdd, highlightUserId }: { onRegisterAdd?: (fn:
     setAssignModal(true)
   }
 
+  const onOpenRotation = async (user: User) => {
+    setRotationUser(user)
+    setRotLoading(true)
+    setRotationModal(true)
+    try {
+      const r = await getRotation(user.id)
+      if (r) {
+        setRotShiftAId(r.shiftAId)
+        setRotShiftBId(r.shiftBId)
+        setRotStartDate(r.rotationStartDate)
+        setRotPeriodDays(r.periodDays)
+        setRotEnabled(r.enabled)
+      } else {
+        setRotShiftAId(null); setRotShiftBId(null)
+        setRotStartDate(new Date().toISOString().split('T')[0])
+        setRotPeriodDays(7); setRotEnabled(true)
+      }
+    } catch { }
+    finally { setRotLoading(false) }
+  }
+
+  const handleSaveRotation = async () => {
+    if (!rotationUser || !rotShiftAId || !rotShiftBId || !rotStartDate) {
+      err('Please fill in all rotation fields.'); return
+    }
+    try {
+      await upsertRotation(rotationUser.id, {
+        shiftAId: rotShiftAId, shiftBId: rotShiftBId,
+        rotationStartDate: rotStartDate, periodDays: rotPeriodDays, enabled: rotEnabled,
+      })
+      setUserRotations(prev => ({ ...prev, [rotationUser.id]: rotEnabled }))
+      setRotationModal(false)
+    } catch (e: any) { err(e?.response?.data?.message || e.message) }
+  }
+
+  const handleDeleteRotation = async () => {
+    if (!rotationUser) return
+    try {
+      await deleteRotation(rotationUser.id)
+      setUserRotations(prev => ({ ...prev, [rotationUser.id]: false }))
+      setRotationModal(false)
+    } catch (e: any) { err(e?.response?.data?.message || e.message) }
+  }
+
   const handleAssign = () => {
     if (!assignItem || !selectedShiftId) return
     showAssignConfirm({
@@ -745,6 +818,11 @@ function UsersSection({ onRegisterAdd, highlightUserId }: { onRegisterAdd?: (fn:
                         <Text style={[s.pillTxt, { color: '#8B5CF6' }]}>{item.shiftSchedule.name || `Shift #${item.shiftSchedule.id}`}</Text>
                       </View>
                     )}
+                    {userRotations[item.id] && (
+                      <View style={[s.pill, { backgroundColor: '#E0F2FE' }]}>
+                        <Text style={[s.pillTxt, { color: '#0284C7' }]}>↻ Rotating</Text>
+                      </View>
+                    )}
                     {item.campusId ? (
                       <View style={[s.pill, { backgroundColor: '#FFFBEB' }]}>
                         <Text style={[s.pillTxt, { color: '#D97706' }]} numberOfLines={1}>
@@ -765,6 +843,11 @@ function UsersSection({ onRegisterAdd, highlightUserId }: { onRegisterAdd?: (fn:
                 <TouchableOpacity style={s.userItemBtn} onPress={() => onAssign(item)}>
                   <FontAwesome5 iconStyle="solid" name="calendar-alt" size={14} color="#8B5CF6" />
                   <Text style={[s.userItemBtnTxt, { color: '#8B5CF6' }]}>Assign</Text>
+                </TouchableOpacity>
+                <View style={s.userItemDivider} />
+                <TouchableOpacity style={s.userItemBtn} onPress={() => onOpenRotation(item)}>
+                  <FontAwesome5 iconStyle="solid" name="sync-alt" size={14} color="#0284C7" />
+                  <Text style={[s.userItemBtnTxt, { color: '#0284C7' }]}>Rotation</Text>
                 </TouchableOpacity>
                 <View style={s.userItemDivider} />
                 <TouchableOpacity
@@ -967,6 +1050,116 @@ function UsersSection({ onRegisterAdd, highlightUserId }: { onRegisterAdd?: (fn:
           </KeyboardAvoidingView>
         </View>
         <AppAlert {...assignConfirmProps} useModal={false} />
+      </Modal>
+
+      {/* Rotation Modal */}
+      <Modal visible={rotationModal} transparent animationType="slide" onRequestClose={() => setRotationModal(false)}>
+        <View style={s.overlay}>
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+          <View style={[s.sheet, { paddingTop: 24, paddingBottom: 24, paddingHorizontal: 20 }]}>
+            <View style={s.sheetHeaderRow}>
+              <Text style={s.sheetTitle}>Shift Rotation</Text>
+              <TouchableOpacity onPress={() => setRotationModal(false)} style={s.sheetCloseBtn}>
+                <FontAwesome5 iconStyle="solid" name="times" size={20} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+            {rotationUser && (
+              <Text style={[s.itemSub, { marginBottom: 16 }]}>
+                User: <Text style={{ fontWeight: '600', color: '#1E293B' }}>{rotationUser.fullName || rotationUser.email}</Text>
+              </Text>
+            )}
+            {rotLoading ? (
+              <ActivityIndicator size="large" color="#6366F1" style={{ marginVertical: 32 }} />
+            ) : (
+              <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+                {/* Shift A */}
+                <Text style={[s.formSection, { marginTop: 0 }]}>Shift A (first period)</Text>
+                {shifts.map(shift => (
+                  <TouchableOpacity
+                    key={`a-${shift.id}`}
+                    style={[s.dropdownItem, rotShiftAId === shift.id && s.dropdownItemActive]}
+                    onPress={() => setRotShiftAId(shift.id)}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={[s.dropdownItemTxt, rotShiftAId === shift.id && s.dropdownItemTxtActive]}>
+                        {shift.name || `Shift #${shift.id}`}
+                      </Text>
+                    </View>
+                    {rotShiftAId === shift.id && <FontAwesome5 iconStyle="solid" name="check" size={16} color="#6366F1" />}
+                  </TouchableOpacity>
+                ))}
+
+                {/* Shift B */}
+                <Text style={s.formSection}>Shift B (second period)</Text>
+                {shifts.map(shift => (
+                  <TouchableOpacity
+                    key={`b-${shift.id}`}
+                    style={[s.dropdownItem, rotShiftBId === shift.id && s.dropdownItemActive]}
+                    onPress={() => setRotShiftBId(shift.id)}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={[s.dropdownItemTxt, rotShiftBId === shift.id && s.dropdownItemTxtActive]}>
+                        {shift.name || `Shift #${shift.id}`}
+                      </Text>
+                    </View>
+                    {rotShiftBId === shift.id && <FontAwesome5 iconStyle="solid" name="check" size={16} color="#6366F1" />}
+                  </TouchableOpacity>
+                ))}
+
+                {/* Start Date */}
+                <Text style={s.formSection}>Rotation Start Date</Text>
+                <AppInput
+                  label="Start Date (YYYY-MM-DD)"
+                  placeholder="e.g. 2025-01-01"
+                  value={rotStartDate}
+                  onChangeText={setRotStartDate}
+                  leftIcon="calendar-alt"
+                />
+
+                {/* Period Days */}
+                <Text style={s.formSection}>Period (days per shift)</Text>
+                <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
+                  {[7, 14, 30].map(d => (
+                    <TouchableOpacity
+                      key={d}
+                      style={[s.roleBtn, rotPeriodDays === d && s.roleBtnActive, { flex: 1 }]}
+                      onPress={() => setRotPeriodDays(d)}
+                    >
+                      <Text style={[s.roleTxt, rotPeriodDays === d && s.roleTxtActive]}>{d} days</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+                <AppInput
+                  label="Or enter custom days"
+                  placeholder="e.g. 10"
+                  value={String(rotPeriodDays)}
+                  onChangeText={v => { const n = parseInt(v); if (!isNaN(n) && n > 0) setRotPeriodDays(n) }}
+                  keyboardType="number-pad"
+                  leftIcon="clock"
+                />
+
+                {/* Enabled checkbox */}
+                <Text style={s.formSection}>Status</Text>
+                <TouchableOpacity style={s.checkRow} onPress={() => setRotEnabled(v => !v)}>
+                  <View style={[s.checkbox, rotEnabled && s.checkboxOn]}>
+                    {rotEnabled && <FontAwesome5 iconStyle="solid" name="check" size={14} color="#fff" />}
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.toggleLabel}>Enable Rotation</Text>
+                    <Text style={s.toggleSub}>{rotEnabled ? 'User shifts rotate automatically' : 'Rotation is paused'}</Text>
+                  </View>
+                </TouchableOpacity>
+
+                <View style={{ height: 16 }} />
+                <AppButton title="Save Rotation" onPress={handleSaveRotation} loading={isLoading} fullWidth style={{ marginBottom: 10 }} />
+                <AppButton title="Remove Rotation" variant="danger" onPress={handleDeleteRotation} fullWidth style={{ marginBottom: 10 }} />
+                <AppButton title="Cancel" variant="secondary" onPress={() => setRotationModal(false)} fullWidth />
+                <View style={{ height: 16 }} />
+              </ScrollView>
+            )}
+          </View>
+          </KeyboardAvoidingView>
+        </View>
       </Modal>
 
       <AppAlert {...alertProps} />

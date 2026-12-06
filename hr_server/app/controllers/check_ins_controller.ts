@@ -1,5 +1,6 @@
 import CheckIn from '#models/check_in'
 import Campus from '#models/campus'
+import { getActiveRotationShiftId } from '#helpers/rotation_helper'
 import PublicHoliday from '#models/public_holiday'
 import UserPermission from '#models/user_permission'
 import UserShiftSchedule from '#models/user_shift_schedule'
@@ -131,10 +132,13 @@ export default class CheckInsController {
     let allowTimeAfter = 0
     let allowAmountScan: number | null = null
 
-    const userShift = await UserShiftSchedule.query()
-      .where('user_id', Number(user.id))
-      .orderBy('created_at', 'desc')
-      .first()
+    const rotationShiftId = await getActiveRotationShiftId(Number(user.id))
+    const userShift = rotationShiftId
+      ? { shiftScheduleId: rotationShiftId }
+      : await UserShiftSchedule.query()
+          .where('user_id', Number(user.id))
+          .orderBy('created_at', 'desc')
+          .first()
 
     let timetableEntries: TimeTable[] = []
 

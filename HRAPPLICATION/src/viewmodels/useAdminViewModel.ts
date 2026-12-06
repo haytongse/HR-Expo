@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react'
 import { adminService, LeaveType, Announcement } from '../services/adminService'
-import { User, ShiftSchedule, TimeTable, AttendanceSummary, Campus, PublicHoliday, UserPermission } from '../models'
+import { User, ShiftSchedule, TimeTable, AttendanceSummary, Campus, PublicHoliday, UserPermission, ShiftRotation } from '../models'
 
 export const useAdminViewModel = () => {
   const [users, setUsers] = useState<User[]>([])
@@ -107,6 +107,24 @@ export const useAdminViewModel = () => {
   const assignUserToShift = async (shiftId: number, userId: number) => {
     setIsLoading(true)
     try { await adminService.assignUserToShift(shiftId, userId) }
+    catch (e: any) { setError(e.message); throw e }
+    finally { setIsLoading(false) }
+  }
+
+  const getRotation = async (userId: number): Promise<ShiftRotation | null> => {
+    return adminService.getRotation(userId)
+  }
+
+  const upsertRotation = async (userId: number, data: Parameters<typeof adminService.upsertRotation>[1]): Promise<ShiftRotation> => {
+    setIsLoading(true)
+    try { return await adminService.upsertRotation(userId, data) }
+    catch (e: any) { setError(e.response?.data?.message || e.message); throw e }
+    finally { setIsLoading(false) }
+  }
+
+  const deleteRotation = async (userId: number): Promise<void> => {
+    setIsLoading(true)
+    try { await adminService.deleteRotation(userId) }
     catch (e: any) { setError(e.message); throw e }
     finally { setIsLoading(false) }
   }
@@ -315,7 +333,7 @@ export const useAdminViewModel = () => {
     createUser, updateUser, deleteUser,
     createShift, updateShift, deleteShift,
     createTimetable, updateTimetable, deleteTimetable,
-    assignUserToShift,
+    assignUserToShift, getRotation, upsertRotation, deleteRotation,
     createCampus, updateCampus, deleteCampus, addCampusWifi, deleteCampusWifi,
     loadPublicHolidays, createPublicHoliday, updatePublicHoliday, deletePublicHoliday,
     loadPermissions, approvePermission, rejectPermission,

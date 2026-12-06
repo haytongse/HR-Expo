@@ -3,6 +3,7 @@ import UserTransformer from '#transformers/user_transformer'
 import UserShiftSchedule from '#models/user_shift_schedule'
 import TimeTable from '#models/time_table'
 import ShiftSchedule from '#models/shift_schedule'
+import { getActiveRotationShiftId } from '#helpers/rotation_helper'
 import type { HttpContext } from '@adonisjs/core/http'
 import { DateTime } from 'luxon'
 import { join } from 'node:path'
@@ -18,18 +19,21 @@ export default class ProfileController {
     const now = DateTime.now().setZone('Asia/Phnom_Penh')
     const dow = now.weekday % 7 // 0=Sun,1=Mon,...,6=Sat
 
-    const userShift = await UserShiftSchedule.query()
-      .where('user_id', Number(user.id))
-      .orderBy('created_at', 'desc')
-      .first()
+    const rotationShiftId = await getActiveRotationShiftId(Number(user.id))
+    const activeShiftId = rotationShiftId ?? (
+      await UserShiftSchedule.query()
+        .where('user_id', Number(user.id))
+        .orderBy('created_at', 'desc')
+        .first()
+    )?.shiftScheduleId ?? null
 
-    if (!userShift?.shiftScheduleId) {
+    if (!activeShiftId) {
       return response.ok({ shift: null, timetable: null })
     }
 
-    const shift = await ShiftSchedule.find(userShift.shiftScheduleId)
+    const shift = await ShiftSchedule.find(activeShiftId)
     const timetables = await TimeTable.query()
-      .where('shift_schedule_id', userShift.shiftScheduleId)
+      .where('shift_schedule_id', activeShiftId)
       .where('day_of_week', dow)
       .orderBy('start_time', 'asc')
 

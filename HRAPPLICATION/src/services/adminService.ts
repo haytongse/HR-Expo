@@ -1,5 +1,5 @@
 import api from './api'
-import { User, ShiftSchedule, TimeTable, AttendanceSummary, Campus, PublicHoliday, UserPermission } from '../models'
+import { User, ShiftSchedule, TimeTable, AttendanceSummary, Campus, PublicHoliday, UserPermission, ShiftRotation } from '../models'
 
 export interface LeaveType {
   id: number
@@ -232,5 +232,23 @@ export const adminService = {
   },
   async deleteAnnouncement(id: number): Promise<void> {
     await api.delete(`/admin/announcements/${id}`)
+  },
+
+  async getRotation(userId: number): Promise<ShiftRotation | null> {
+    const res = await api.get(`/admin/shift-rotations/${userId}`)
+    return res.data.data ?? null
+  },
+  async upsertRotation(userId: number, data: {
+    shiftAId: number
+    shiftBId: number
+    rotationStartDate: string
+    periodDays: number
+    enabled: boolean
+  }): Promise<ShiftRotation> {
+    const res = await api.put(`/admin/shift-rotations/${userId}`, data)
+    return res.data.data ?? res.data
+  },
+  async deleteRotation(userId: number): Promise<void> {
+    await api.delete(`/admin/shift-rotations/${userId}`)
   },
 }

@@ -101,6 +101,18 @@ export interface PublicHoliday {
   createdAt: string
 }
 
+export interface ShiftRotation {
+  id: number
+  userId: number
+  shiftAId: number
+  shiftBId: number
+  rotationStartDate: string
+  periodDays: number
+  enabled: boolean
+  shiftA: { id: number; name: string | null } | null
+  shiftB: { id: number; name: string | null } | null
+}
+
 export interface PermissionPhoto {
   id: number
   permissionId: number

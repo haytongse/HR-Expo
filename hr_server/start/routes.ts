@@ -16,6 +16,7 @@ const AdminTimetablesController = () => import('#controllers/admin/timetables_co
 const AdminShiftSchedulesController = () => import('#controllers/admin/shift_schedules_controller')
 const AdminCheckInsController = () => import('#controllers/admin/check_ins_controller')
 const AdminCampusesController = () => import('#controllers/admin/campuses_controller')
+const AdminShiftRotationsController = () => import('#controllers/admin/shift_rotations_controller')
 const AdminCampusWifisController = () => import('#controllers/admin/campus_wifis_controller')
 const AdminPublicHolidaysController = () => import('#controllers/admin/public_holidays_controller')
 const AdminUserPermissionsController = () =>
@@ -155,6 +156,12 @@ router
         router.post('/timetables', [AdminTimetablesController, 'store'])
         router.put('/timetables/:id', [AdminTimetablesController, 'update'])
         router.delete('/timetables/:id', [AdminTimetablesController, 'destroy'])
+
+        // Shift Rotations
+        router.get('/shift-rotations', [AdminShiftRotationsController, 'index'])
+        router.get('/shift-rotations/:userId', [AdminShiftRotationsController, 'showByUser'])
+        router.put('/shift-rotations/:userId', [AdminShiftRotationsController, 'upsert'])
+        router.delete('/shift-rotations/:userId', [AdminShiftRotationsController, 'destroy'])
 
         // Shift Schedules
         router.get('/shifts', [AdminShiftSchedulesController, 'index'])
