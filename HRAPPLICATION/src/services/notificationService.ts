@@ -26,17 +26,22 @@ export const notificationService = {
       if (!granted) return
 
       if (Platform.OS === 'android') {
-        await Notifications.setNotificationChannelAsync('default', {
+        await Notifications.setNotificationChannelAsync('hr_default', {
           name: 'HR Notifications',
           importance: Notifications.AndroidImportance.HIGH,
           vibrationPattern: [0, 250, 250, 250],
           lightColor: '#6366F1',
+          sound: 'default',
         })
       }
 
-      const token = await Notifications.getExpoPushTokenAsync()
-      await authService.registerFcmToken(token.data)
-    } catch {}
+      // getDevicePushTokenAsync returns the native FCM token on Android,
+      // which is required by Firebase Admin SDK on the backend.
+      const token = await Notifications.getDevicePushTokenAsync()
+      await authService.registerFcmToken(token.data as string)
+    } catch (e) {
+      console.error('[Notifications] registerToken error:', e)
+    }
   },
 
   setupListeners(): () => void {

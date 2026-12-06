@@ -22,6 +22,7 @@ const AdminPublicHolidaysController = () => import('#controllers/admin/public_ho
 const AdminUserPermissionsController = () =>
   import('#controllers/admin/user_permissions_controller')
 const AdminDailyWorksController = () => import('#controllers/admin/daily_works_controller')
+const AdminDayOffRotationsController = () => import('#controllers/admin/day_off_rotations_controller')
 const AdminLeaveTypesController = () => import('#controllers/admin/leave_types_controller')
 const AdminAnnouncementsController = () => import('#controllers/admin/announcements_controller')
 const AdminDocumentNumberingController = () => import('#controllers/admin/document_numbering_controller')
@@ -162,6 +163,11 @@ router
         router.get('/shift-rotations/:userId', [AdminShiftRotationsController, 'showByUser'])
         router.put('/shift-rotations/:userId', [AdminShiftRotationsController, 'upsert'])
         router.delete('/shift-rotations/:userId', [AdminShiftRotationsController, 'destroy'])
+
+        // Day-Off Rotations
+        router.get('/day-off-rotations/:userId', [AdminDayOffRotationsController, 'showByUser'])
+        router.put('/day-off-rotations/:userId', [AdminDayOffRotationsController, 'upsert'])
+        router.delete('/day-off-rotations/:userId', [AdminDayOffRotationsController, 'destroy'])
 
         // Shift Schedules
         router.get('/shifts', [AdminShiftSchedulesController, 'index'])

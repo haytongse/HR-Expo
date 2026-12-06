@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1010654979022",
+    "project_id": "ct-check-me-aafe8",
+    "storage_bucket": "ct-check-me-aafe8.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1010654979022:android:69a2e12a9747c9ea43819f",
+        "android_client_info": {
+          "package_name": "ctverify.com.checkme"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBJ5VH54fuCeLK6rI_cPoHHxf8UnoU1wso"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

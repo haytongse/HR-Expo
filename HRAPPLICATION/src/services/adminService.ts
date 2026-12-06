@@ -251,4 +251,17 @@ export const adminService = {
   async deleteRotation(userId: number): Promise<void> {
     await api.delete(`/admin/shift-rotations/${userId}`)
   },
+
+  async getDayOffRotation(userId: number): Promise<{ id: number; startDate: string; pattern: number[][]; periodDays: number; enabled: boolean } | null> {
+    const res = await api.get(`/admin/day-off-rotations/${userId}`)
+    const d = res.data.data
+    if (!d) return null
+    return { ...d, pattern: typeof d.pattern === 'string' ? JSON.parse(d.pattern) : d.pattern }
+  },
+  async upsertDayOffRotation(userId: number, data: { startDate: string; pattern: number[][]; periodDays: number; enabled: boolean }): Promise<void> {
+    await api.put(`/admin/day-off-rotations/${userId}`, { ...data, pattern: JSON.stringify(data.pattern) })
+  },
+  async deleteDayOffRotation(userId: number): Promise<void> {
+    await api.delete(`/admin/day-off-rotations/${userId}`)
+  },
 }

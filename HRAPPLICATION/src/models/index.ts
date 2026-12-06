@@ -113,6 +113,15 @@ export interface ShiftRotation {
   shiftB: { id: number; name: string | null } | null
 }
 
+export interface UserDayOffRotation {
+  id: number
+  userId: number
+  startDate: string        // YYYY-MM-DD
+  pattern: number[][]      // e.g. [[1],[2],[3,4]]
+  periodDays: number
+  enabled: boolean
+}
+
 export interface PermissionPhoto {
   id: number
   permissionId: number

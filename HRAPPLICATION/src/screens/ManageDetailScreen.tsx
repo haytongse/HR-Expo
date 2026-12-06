@@ -431,10 +431,11 @@ function CampusesSection({ onRegisterAdd }: { onRegisterAdd?: (fn: () => void) =
 
 // ─── Users Section ────────────────────────────────────────────────────────────
 function UsersSection({ onRegisterAdd, highlightUserId }: { onRegisterAdd?: (fn: () => void) => void; highlightUserId?: number }) {
-  const { users, isLoading, loadUsers, createUser, updateUser, deleteUser, campuses, loadCampuses, shifts, loadShifts, assignUserToShift, getRotation, upsertRotation, deleteRotation } = useAdminViewModel()
+  const { users, isLoading, loadUsers, createUser, updateUser, deleteUser, campuses, loadCampuses, shifts, loadShifts, assignUserToShift, getRotation, upsertRotation, deleteRotation, getDayOffRotation, upsertDayOffRotation, deleteDayOffRotation } = useAdminViewModel()
   const { showAlert: showConfirm, alertProps: confirmProps } = useAlert()
   const { showAlert: showAssignConfirm, alertProps: assignConfirmProps } = useAlert()
   const { showAlert: showRotationConfirm, alertProps: rotationConfirmProps } = useAlert()
+  const { showAlert: showDayOffConfirm, alertProps: dayOffConfirmProps } = useAlert()
   const insets = useSafeAreaInsets()
   const [modal, setModal]                   = useState(false)
   const [fullName, setFullName]             = useState('')
@@ -476,6 +477,17 @@ function UsersSection({ onRegisterAdd, highlightUserId }: { onRegisterAdd?: (fn:
   const [rotLoading, setRotLoading]         = useState(false)
   const [userRotations, setUserRotations]   = useState<Record<number, boolean>>({}) // userId → hasRotation
 
+  // Day-Off Rotation modal state
+  const [dayOffModal, setDayOffModal]           = useState(false)
+  const [dayOffUser, setDayOffUser]             = useState<User | null>(null)
+  const [dayOffLoading, setDayOffLoading]       = useState(false)
+  const [dayOffStartDate, setDayOffStartDate]   = useState('')
+  const [dayOffSlotCount, setDayOffSlotCount]   = useState(2)
+  const [dayOffSlotDays, setDayOffSlotDays]     = useState<number[][]>([[], []])
+  const [dayOffPeriodDays, setDayOffPeriodDays] = useState(7)
+  const [dayOffEnabled, setDayOffEnabled]       = useState(true)
+  const [userDayOffRotations, setUserDayOffRotations] = useState<Record<number, boolean>>({})
+
   const { showAlert, alertProps } = useAlert()
   const [checkInUserIds, setCheckInUserIds] = useState<Set<number>>(new Set())
 
@@ -490,12 +502,23 @@ function UsersSection({ onRegisterAdd, highlightUserId }: { onRegisterAdd?: (fn:
     setUserRotations(flags)
   }
 
+  const loadDayOffFlags = async (userList: typeof users) => {
+    const flags: Record<number, boolean> = {}
+    await Promise.all(userList.map(async u => {
+      try {
+        const r = await getDayOffRotation(u.id)
+        flags[u.id] = !!(r && r.enabled)
+      } catch { flags[u.id] = false }
+    }))
+    setUserDayOffRotations(flags)
+  }
+
   useEffect(() => {
     loadUsers().then(async () => {
       // users state may not update synchronously; re-fetch to get the list for flags
       try {
         const list = await adminService.getUsers()
-        await loadRotationFlags(list)
+        await Promise.all([loadRotationFlags(list), loadDayOffFlags(list)])
       } catch {}
     })
     loadCampuses(); loadShifts()
@@ -736,6 +759,95 @@ function UsersSection({ onRegisterAdd, highlightUserId }: { onRegisterAdd?: (fn:
     })
   }
 
+  const confirmDayOffClose = () => {
+    showDayOffConfirm({
+      title: 'Close',
+      message: 'Are you sure you want to close? Unsaved changes will be lost.',
+      icon: 'exclamation-triangle', iconColor: '#F59E0B', iconBg: '#FEF3C7',
+      buttons: [
+        { text: 'Stay', style: 'cancel' },
+        { text: 'Close', onPress: () => setDayOffModal(false) },
+      ],
+    })
+  }
+
+  const onOpenDayOff = async (user: User) => {
+    setDayOffUser(user)
+    setDayOffLoading(true)
+    setDayOffModal(true)
+    try {
+      const r = await getDayOffRotation(user.id)
+      if (r && r.pattern?.length) {
+        setDayOffStartDate(r.startDate)
+        setDayOffSlotCount(r.pattern.length)
+        setDayOffSlotDays(r.pattern)
+        setDayOffPeriodDays(r.periodDays)
+        setDayOffEnabled(r.enabled)
+      } else {
+        setDayOffStartDate(new Date().toISOString().split('T')[0])
+        setDayOffSlotCount(2)
+        setDayOffSlotDays([[], []])
+        setDayOffPeriodDays(7)
+        setDayOffEnabled(true)
+      }
+    } catch { }
+    finally { setDayOffLoading(false) }
+  }
+
+  const handleSaveDayOff = () => {
+    if (!dayOffUser || !dayOffStartDate) {
+      err('Please set a start date.'); return
+    }
+    const filledSlots = dayOffSlotDays.slice(0, dayOffSlotCount).filter(s => s.length > 0)
+    if (filledSlots.length === 0) {
+      err('Please select at least one day off in a slot.'); return
+    }
+    const pattern = dayOffSlotDays.slice(0, dayOffSlotCount)
+    const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+    const summary = pattern.map((slot, i) =>
+      `Slot ${i + 1}: ${slot.length ? slot.map(d => DOW[d]).join(', ') : 'No day off'}`
+    ).join('\n')
+    showDayOffConfirm({
+      title: 'Save Day-Off Rotation',
+      message: `Set day-off rotation for "${dayOffUser.fullName || dayOffUser.email}"?\n\n${summary}`,
+      icon: 'calendar-times', iconColor: '#0284C7', iconBg: '#E0F2FE',
+      buttons: [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Save', onPress: async () => {
+          try {
+            await upsertDayOffRotation(dayOffUser.id, {
+              startDate: dayOffStartDate,
+              pattern,
+              periodDays: dayOffPeriodDays,
+              enabled: dayOffEnabled,
+            })
+            setUserDayOffRotations(prev => ({ ...prev, [dayOffUser.id]: dayOffEnabled }))
+            setDayOffModal(false)
+          } catch (e: any) { err(e?.response?.data?.message || e.message) }
+        }},
+      ],
+    })
+  }
+
+  const handleDeleteDayOff = () => {
+    if (!dayOffUser) return
+    showDayOffConfirm({
+      title: 'Remove Day-Off Rotation',
+      message: `Remove day-off rotation for "${dayOffUser.fullName || dayOffUser.email}"? This cannot be undone.`,
+      icon: 'trash-alt', iconColor: '#EF4444', iconBg: '#FEE2E2',
+      buttons: [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Remove', style: 'destructive', onPress: async () => {
+          try {
+            await deleteDayOffRotation(dayOffUser.id)
+            setUserDayOffRotations(prev => ({ ...prev, [dayOffUser.id]: false }))
+            setDayOffModal(false)
+          } catch (e: any) { err(e?.response?.data?.message || e.message) }
+        }},
+      ],
+    })
+  }
+
   const handleAssign = () => {
     if (!assignItem || !selectedShiftId) return
     showAssignConfirm({
@@ -859,6 +971,11 @@ function UsersSection({ onRegisterAdd, highlightUserId }: { onRegisterAdd?: (fn:
                         <Text style={[s.pillTxt, { color: '#0284C7' }]}>↻ Rotating</Text>
                       </View>
                     )}
+                    {userDayOffRotations[item.id] && (
+                      <View style={[s.pill, { backgroundColor: '#FEF9C3' }]}>
+                        <Text style={[s.pillTxt, { color: '#B45309' }]}>⟳ Day-Off</Text>
+                      </View>
+                    )}
                     {item.campusId ? (
                       <View style={[s.pill, { backgroundColor: '#FFFBEB' }]}>
                         <Text style={[s.pillTxt, { color: '#D97706' }]} numberOfLines={1}>
@@ -884,6 +1001,11 @@ function UsersSection({ onRegisterAdd, highlightUserId }: { onRegisterAdd?: (fn:
                 <TouchableOpacity style={s.userItemBtn} onPress={() => onOpenRotation(item)}>
                   <FontAwesome5 iconStyle="solid" name="sync-alt" size={14} color="#0284C7" />
                   <Text style={[s.userItemBtnTxt, { color: '#0284C7' }]}>Rotation</Text>
+                </TouchableOpacity>
+                <View style={s.userItemDivider} />
+                <TouchableOpacity style={s.userItemBtn} onPress={() => onOpenDayOff(item)}>
+                  <FontAwesome5 iconStyle="solid" name="calendar-times" size={14} color="#B45309" />
+                  <Text style={[s.userItemBtnTxt, { color: '#B45309' }]}>Day Off</Text>
                 </TouchableOpacity>
                 <View style={s.userItemDivider} />
                 <TouchableOpacity
@@ -1197,6 +1319,128 @@ function UsersSection({ onRegisterAdd, highlightUserId }: { onRegisterAdd?: (fn:
           </KeyboardAvoidingView>
         </View>
         <AppAlert {...rotationConfirmProps} useModal={false} />
+      </Modal>
+
+      {/* Day-Off Rotation Modal */}
+      <Modal visible={dayOffModal} transparent animationType="slide" onRequestClose={confirmDayOffClose}>
+        <View style={s.overlay}>
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+          <View style={[s.sheet, { flex: 1, paddingTop: insets.top + 16 }]}>
+            <View style={s.sheetHeaderRow}>
+              <Text style={s.sheetTitle}>Day-Off Rotation</Text>
+              <TouchableOpacity onPress={confirmDayOffClose} style={s.sheetCloseBtn}>
+                <FontAwesome5 iconStyle="solid" name="times" size={20} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+            {dayOffUser && (
+              <Text style={[s.itemSub, { marginBottom: 16 }]}>
+                User: <Text style={{ fontWeight: '600', color: '#1E293B' }}>{dayOffUser.fullName || dayOffUser.email}</Text>
+              </Text>
+            )}
+            {dayOffLoading ? (
+              <ActivityIndicator size="large" color="#6366F1" style={{ marginVertical: 32 }} />
+            ) : (
+              <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+                {/* Start Date */}
+                <Text style={[s.formSection, { marginTop: 0 }]}>Start Date</Text>
+                <AppInput
+                  label="Start Date (YYYY-MM-DD)"
+                  placeholder="e.g. 2025-01-06"
+                  value={dayOffStartDate}
+                  onChangeText={setDayOffStartDate}
+                  leftIcon="calendar-alt"
+                />
+
+                {/* Number of rotation slots */}
+                <Text style={s.formSection}>Number of Rotation Slots</Text>
+                <Text style={[s.toggleSub, { marginBottom: 8 }]}>Each slot = one week period. E.g. 2 slots → off day rotates every week.</Text>
+                <View style={{ flexDirection: 'row', gap: 10, marginBottom: 8 }}>
+                  {[1, 2, 3, 4].map(n => (
+                    <TouchableOpacity
+                      key={n}
+                      style={[s.roleBtn, dayOffSlotCount === n && s.roleBtnActive, { flex: 1 }]}
+                      onPress={() => {
+                        setDayOffSlotCount(n)
+                        setDayOffSlotDays(prev => {
+                          const copy = [...prev]
+                          while (copy.length < n) copy.push([])
+                          return copy.slice(0, n)
+                        })
+                      }}
+                    >
+                      <Text style={[s.roleTxt, dayOffSlotCount === n && s.roleTxtActive]}>{n}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
+                {/* Per-slot day-of-week checkboxes */}
+                {(['Sun','Mon','Tue','Wed','Thu','Fri','Sat'] as const).length > 0 &&
+                  Array.from({ length: dayOffSlotCount }, (_, si) => (
+                    <View key={si} style={{ marginBottom: 12 }}>
+                      <Text style={s.formSection}>Slot {si + 1} — Off Day(s)</Text>
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                        {(['Sun','Mon','Tue','Wed','Thu','Fri','Sat'] as const).map((label, dow) => {
+                          const checked = (dayOffSlotDays[si] ?? []).includes(dow)
+                          return (
+                            <TouchableOpacity
+                              key={dow}
+                              style={[s.roleBtn, checked && s.roleBtnActive, { minWidth: 46 }]}
+                              onPress={() => {
+                                setDayOffSlotDays(prev => {
+                                  const copy = prev.map(a => [...a])
+                                  while (copy.length <= si) copy.push([])
+                                  if (checked) copy[si] = copy[si].filter(d => d !== dow)
+                                  else copy[si] = [...copy[si], dow].sort((a, b) => a - b)
+                                  return copy
+                                })
+                              }}
+                            >
+                              <Text style={[s.roleTxt, checked && s.roleTxtActive]}>{label}</Text>
+                            </TouchableOpacity>
+                          )
+                        })}
+                      </View>
+                    </View>
+                  ))
+                }
+
+                {/* Period Days */}
+                <Text style={s.formSection}>Period Days (per slot)</Text>
+                <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
+                  {[7, 14].map(d => (
+                    <TouchableOpacity
+                      key={d}
+                      style={[s.roleBtn, dayOffPeriodDays === d && s.roleBtnActive, { flex: 1 }]}
+                      onPress={() => setDayOffPeriodDays(d)}
+                    >
+                      <Text style={[s.roleTxt, dayOffPeriodDays === d && s.roleTxtActive]}>{d} days</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
+                {/* Enabled */}
+                <Text style={s.formSection}>Status</Text>
+                <TouchableOpacity style={s.checkRow} onPress={() => setDayOffEnabled(v => !v)}>
+                  <View style={[s.checkbox, dayOffEnabled && s.checkboxOn]}>
+                    {dayOffEnabled && <FontAwesome5 iconStyle="solid" name="check" size={14} color="#fff" />}
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.toggleLabel}>Enable Day-Off Rotation</Text>
+                    <Text style={s.toggleSub}>{dayOffEnabled ? 'Rotation active — scans blocked on off days' : 'Rotation paused'}</Text>
+                  </View>
+                </TouchableOpacity>
+
+                <View style={{ height: 16 }} />
+                <AppButton title="Save Day-Off Rotation" onPress={handleSaveDayOff} loading={isLoading} fullWidth style={{ marginBottom: 10 }} />
+                <AppButton title="Remove Day-Off Rotation" variant="danger" onPress={handleDeleteDayOff} fullWidth style={{ marginBottom: 10 }} />
+                <AppButton title="Cancel" variant="secondary" onPress={confirmDayOffClose} fullWidth />
+                <View style={{ height: 16 }} />
+              </ScrollView>
+            )}
+          </View>
+          </KeyboardAvoidingView>
+        </View>
+        <AppAlert {...dayOffConfirmProps} useModal={false} />
       </Modal>
 
       <AppAlert {...alertProps} />
@@ -2007,11 +2251,13 @@ function LeaveRequestsSection() {
                   setImageIndex(idx)
                 }}
                 renderItem={({ item: uri }) => (
-                  <Image
-                    source={{ uri }}
-                    style={{ width: Dimensions.get('window').width, height: Dimensions.get('window').height * 0.72 }}
-                    resizeMode="contain"
-                  />
+                  <View style={{ width: Dimensions.get('window').width, height: Dimensions.get('window').height, justifyContent: 'center', alignItems: 'center' }}>
+                    <Image
+                      source={{ uri }}
+                      style={{ width: Dimensions.get('window').width, height: Dimensions.get('window').height * 0.75 }}
+                      resizeMode="contain"
+                    />
+                  </View>
                 )}
               />
               {viewImages.length > 1 && (
@@ -2169,6 +2415,7 @@ type DailyWork = {
   id: number
   userId: number
   user?: { fullName?: string | null; email?: string }
+  campus?: { fullName?: string | null } | null
   photoPath?: string | null
   photos?: { photoPath: string }[]
   year?: number
@@ -2176,6 +2423,7 @@ type DailyWork = {
   day?: number
   time?: string | null
   status?: 'pending' | 'approved' | 'rejected' | string | null
+  description?: string | null
   note?: string | null
   createdAt?: string
 }
@@ -2195,6 +2443,8 @@ function DailyWorkSection() {
   const [loading, setLoading]       = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [actionId, setActionId]     = useState<number | null>(null)
+  const [viewImages, setViewImages] = useState<string[] | null>(null)
+  const [imageIndex, setImageIndex] = useState(0)
 
   const load = useCallback(async (y: number, m: number, silent = false) => {
     if (!silent) setLoading(true)
@@ -2287,12 +2537,27 @@ function DailyWorkSection() {
             const name = item.user?.fullName || item.user?.email || `User #${item.userId}`
             const dateStr = item.day ? `${String(item.day).padStart(2,'0')} ${DW_MONTH_NAMES[(item.month ?? 1) - 1]} ${item.year}` : '—'
             const isActioning = actionId === item.id
-            const photoPath = item.photos?.[0]?.photoPath ?? item.photoPath ?? null
+            const allPhotos = [
+              ...(item.photos ?? []).map(p => `${SERVER_URL}${p.photoPath}`),
+              ...(item.photoPath && !(item.photos?.length) ? [`${SERVER_URL}${item.photoPath}`] : []),
+            ]
+            const photoCount = allPhotos.length
             return (
               <View style={s.listItem}>
                 <View style={s.rowItem}>
-                  {photoPath ? (
-                    <Image source={{ uri: `${SERVER_URL}${photoPath}` }} style={s.dwThumb} resizeMode="cover" />
+                  {photoCount > 0 ? (
+                    <TouchableOpacity
+                      onPress={() => { setImageIndex(0); setViewImages(allPhotos) }}
+                      activeOpacity={0.85}
+                      style={{ position: 'relative' }}
+                    >
+                      <Image source={{ uri: allPhotos[0] }} style={s.dwThumb} resizeMode="cover" />
+                      {photoCount > 1 && (
+                        <View style={s.dwPhotoBadge}>
+                          <Text style={s.dwPhotoBadgeTxt}>+{photoCount - 1}</Text>
+                        </View>
+                      )}
+                    </TouchableOpacity>
                   ) : (
                     <View style={[s.iconBox, { backgroundColor: '#FFEDD5' }]}>
                       <FontAwesome5 iconStyle="solid" name="briefcase" size={22} color="#F97316" />
@@ -2301,6 +2566,17 @@ function DailyWorkSection() {
                   <View style={{ flex: 1 }}>
                     <Text style={s.itemTitle}>{name}</Text>
                     <Text style={s.itemSub}>{dateStr}{item.time ? `  ·  ${item.time}` : ''}</Text>
+                    {item.campus?.fullName ? (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 3 }}>
+                        <FontAwesome5 iconStyle="solid" name="building" size={10} color="#6366F1" />
+                        <Text style={[s.itemSub, { color: '#6366F1', fontSize: 11 }]} numberOfLines={1}>{item.campus.fullName}</Text>
+                      </View>
+                    ) : null}
+                    {(item.description || item.note) ? (
+                      <Text style={[s.itemSub, { marginTop: 2, fontSize: 11, color: '#475569' }]} numberOfLines={2}>
+                        {item.description || item.note}
+                      </Text>
+                    ) : null}
                   </View>
                   <View style={[s.pill, { backgroundColor: col.bg }]}>
                     <Text style={[s.pillTxt, { color: col.text }]}>{item.status ?? 'pending'}</Text>
@@ -2335,6 +2611,49 @@ function DailyWorkSection() {
           }}
         />
       )}
+
+      {/* Full-screen image viewer */}
+      <Modal visible={!!viewImages} transparent animationType="fade" onRequestClose={() => setViewImages(null)}>
+        <View style={s.imgViewerBg}>
+          <TouchableOpacity style={s.imgViewerClose} onPress={() => setViewImages(null)}>
+            <FontAwesome5 iconStyle="solid" name="times-circle" size={34} color="#fff" />
+          </TouchableOpacity>
+          {viewImages && (
+            <>
+              <FlatList
+                data={viewImages}
+                keyExtractor={(_, i) => String(i)}
+                horizontal
+                pagingEnabled
+                showsHorizontalScrollIndicator={false}
+                initialScrollIndex={imageIndex}
+                style={{ alignSelf: 'stretch' }}
+                getItemLayout={(_, i) => ({ length: Dimensions.get('window').width, offset: Dimensions.get('window').width * i, index: i })}
+                onMomentumScrollEnd={e => {
+                  const idx = Math.round(e.nativeEvent.contentOffset.x / Dimensions.get('window').width)
+                  setImageIndex(idx)
+                }}
+                renderItem={({ item: uri }) => (
+                  <View style={{ width: Dimensions.get('window').width, height: Dimensions.get('window').height, justifyContent: 'center', alignItems: 'center' }}>
+                    <Image
+                      source={{ uri }}
+                      style={{ width: Dimensions.get('window').width, height: Dimensions.get('window').height * 0.75 }}
+                      resizeMode="contain"
+                    />
+                  </View>
+                )}
+              />
+              {viewImages.length > 1 && (
+                <View style={s.imgDots}>
+                  {viewImages.map((_, i) => (
+                    <View key={i} style={[s.imgDot, i === imageIndex && s.imgDotActive]} />
+                  ))}
+                </View>
+              )}
+            </>
+          )}
+        </View>
+      </Modal>
     </>
   )
 }
@@ -2753,6 +3072,8 @@ const s = StyleSheet.create({
   rowItem: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   iconBox: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   dwThumb: { width: 44, height: 44, borderRadius: 12 },
+  dwPhotoBadge: { position: 'absolute', bottom: 2, right: 2, backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 6, paddingHorizontal: 4, paddingVertical: 1 },
+  dwPhotoBadgeTxt: { fontSize: 10, fontWeight: '700', color: '#fff' },
   ava: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#6366F1', alignItems: 'center', justifyContent: 'center' },
   avaTxt: { fontSize: 16, fontWeight: '700', color: '#fff' },
   pill: { marginTop: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, alignSelf: 'flex-start' },

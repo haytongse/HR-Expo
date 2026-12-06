@@ -1,11 +1,12 @@
 import CheckIn from '#models/check_in'
 import Campus from '#models/campus'
-import { getActiveRotationShiftId } from '#helpers/rotation_helper'
+import { getActiveRotationShiftId, isUserDayOff } from '#helpers/rotation_helper'
 import PublicHoliday from '#models/public_holiday'
 import UserPermission from '#models/user_permission'
 import UserShiftSchedule from '#models/user_shift_schedule'
 import ShiftSchedule from '#models/shift_schedule'
 import TimeTable from '#models/time_table'
+import { sendPushNotification } from '#services/notification_service'
 import type { HttpContext } from '@adonisjs/core/http'
 import { DateTime } from 'luxon'
 
@@ -115,6 +116,11 @@ export default class CheckInsController {
 
     const now = DateTime.now().setZone('Asia/Phnom_Penh')
     const dow = now.weekday % 7 // 0=Sun,1=Mon,...,6=Sat
+
+    // Block scans on rotating day-off
+    if (await isUserDayOff(Number(user.id), now)) {
+      return response.badRequest({ message: 'Today is your day off. No scan allowed.' })
+    }
 
     // Load today's scans (used for max-scan check and per-entry window counting)
     const todayScans = await CheckIn.query()
@@ -287,6 +293,21 @@ export default class CheckInsController {
       time: now.toFormat('HH:mm:ss'),
       dayOfWeek: now.weekday % 7,
     })
+
+    // Notify the user about their successful scan
+    if (user.fcmToken) {
+      const timeStr = now.toFormat('HH:mm')
+      const isCheckIn = scanType === 'check_in'
+      const title = isCheckIn ? '✅ Checked In' : '✅ Checked Out'
+      const body = shiftPeriod
+        ? `${shiftPeriod} · ${campus.fullName} · ${timeStr}`
+        : `${campus.fullName} · ${timeStr}`
+      await sendPushNotification(user.fcmToken, title, body, {
+        type: scanType,
+        campus_code: campus.code,
+        time: timeStr,
+      })
+    }
 
     return response.created(checkIn)
   }

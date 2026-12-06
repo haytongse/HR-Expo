@@ -3,7 +3,7 @@
     "name": "CT Check in",
     "slug": "ct-check-me",
     "owner": "hayse",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "icon": "./assets/icon.png",
     "orientation": "portrait",
     "ios": {
@@ -15,7 +15,7 @@
         }
       },
       "appleTeamId": "2WV3R3Q3U9",
-      "buildNumber": "3"
+      "buildNumber": "4"
     },
     "android": {
       "package": "ctverify.com.checkme",
@@ -25,7 +25,7 @@
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACCESS_FINE_LOCATION"
       ],
-      "versionCode": 7
+      "versionCode": 8
     },
     "plugins": [
       "expo-document-picker",

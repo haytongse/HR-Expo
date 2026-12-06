@@ -129,6 +129,24 @@ export const useAdminViewModel = () => {
     finally { setIsLoading(false) }
   }
 
+  const getDayOffRotation = async (userId: number) => {
+    return adminService.getDayOffRotation(userId)
+  }
+
+  const upsertDayOffRotation = async (userId: number, data: Parameters<typeof adminService.upsertDayOffRotation>[1]) => {
+    setIsLoading(true)
+    try { await adminService.upsertDayOffRotation(userId, data) }
+    catch (e: any) { setError(e.response?.data?.message || e.message); throw e }
+    finally { setIsLoading(false) }
+  }
+
+  const deleteDayOffRotation = async (userId: number) => {
+    setIsLoading(true)
+    try { await adminService.deleteDayOffRotation(userId) }
+    catch (e: any) { setError(e.message); throw e }
+    finally { setIsLoading(false) }
+  }
+
   const loadCampuses = useCallback(async () => {
     try {
       const data = await adminService.getCampuses()
@@ -334,6 +352,7 @@ export const useAdminViewModel = () => {
     createShift, updateShift, deleteShift,
     createTimetable, updateTimetable, deleteTimetable,
     assignUserToShift, getRotation, upsertRotation, deleteRotation,
+    getDayOffRotation, upsertDayOffRotation, deleteDayOffRotation,
     createCampus, updateCampus, deleteCampus, addCampusWifi, deleteCampusWifi,
     loadPublicHolidays, createPublicHoliday, updatePublicHoliday, deletePublicHoliday,
     loadPermissions, approvePermission, rejectPermission,
