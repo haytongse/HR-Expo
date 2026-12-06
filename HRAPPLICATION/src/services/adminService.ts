@@ -264,4 +264,18 @@ export const adminService = {
   async deleteDayOffRotation(userId: number): Promise<void> {
     await api.delete(`/admin/day-off-rotations/${userId}`)
   },
+  async bulkUpsertDayOffRotation(data: {
+    campusId?: number | null
+    shiftScheduleId?: number | null
+    startDate: string
+    pattern: number[][]
+    periodDays: number
+    enabled: boolean
+  }): Promise<{ count: number; message: string }> {
+    const res = await api.post('/admin/day-off-rotations/bulk', {
+      ...data,
+      pattern: JSON.stringify(data.pattern),
+    })
+    return res.data
+  },
 }

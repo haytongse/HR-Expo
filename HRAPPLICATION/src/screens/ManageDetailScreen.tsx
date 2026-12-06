@@ -431,11 +431,12 @@ function CampusesSection({ onRegisterAdd }: { onRegisterAdd?: (fn: () => void) =
 
 // ─── Users Section ────────────────────────────────────────────────────────────
 function UsersSection({ onRegisterAdd, highlightUserId }: { onRegisterAdd?: (fn: () => void) => void; highlightUserId?: number }) {
-  const { users, isLoading, loadUsers, createUser, updateUser, deleteUser, campuses, loadCampuses, shifts, loadShifts, assignUserToShift, getRotation, upsertRotation, deleteRotation, getDayOffRotation, upsertDayOffRotation, deleteDayOffRotation } = useAdminViewModel()
+  const { users, isLoading, loadUsers, createUser, updateUser, deleteUser, campuses, loadCampuses, shifts, loadShifts, assignUserToShift, getRotation, upsertRotation, deleteRotation, getDayOffRotation, upsertDayOffRotation, deleteDayOffRotation, bulkUpsertDayOffRotation } = useAdminViewModel()
   const { showAlert: showConfirm, alertProps: confirmProps } = useAlert()
   const { showAlert: showAssignConfirm, alertProps: assignConfirmProps } = useAlert()
   const { showAlert: showRotationConfirm, alertProps: rotationConfirmProps } = useAlert()
   const { showAlert: showDayOffConfirm, alertProps: dayOffConfirmProps } = useAlert()
+  const { showAlert: showGroupDayOffConfirm, alertProps: groupDayOffConfirmProps } = useAlert()
   const insets = useSafeAreaInsets()
   const [modal, setModal]                   = useState(false)
   const [fullName, setFullName]             = useState('')
@@ -487,6 +488,17 @@ function UsersSection({ onRegisterAdd, highlightUserId }: { onRegisterAdd?: (fn:
   const [dayOffPeriodDays, setDayOffPeriodDays] = useState(7)
   const [dayOffEnabled, setDayOffEnabled]       = useState(true)
   const [userDayOffRotations, setUserDayOffRotations] = useState<Record<number, boolean>>({})
+
+  // Group Day-Off Rotation modal state
+  const [groupDayOffModal, setGroupDayOffModal]           = useState(false)
+  const [groupDayOffType, setGroupDayOffType]             = useState<'campus' | 'shift'>('campus')
+  const [groupDayOffTargetId, setGroupDayOffTargetId]     = useState<number | null>(null)
+  const [groupDayOffStartDate, setGroupDayOffStartDate]   = useState('')
+  const [groupDayOffSlotCount, setGroupDayOffSlotCount]   = useState(2)
+  const [groupDayOffSlotDays, setGroupDayOffSlotDays]     = useState<number[][]>([[], []])
+  const [groupDayOffPeriodDays, setGroupDayOffPeriodDays] = useState(7)
+  const [groupDayOffEnabled, setGroupDayOffEnabled]       = useState(true)
+  const [showGroupDropdown, setShowGroupDropdown]         = useState(false)
 
   const { showAlert, alertProps } = useAlert()
   const [checkInUserIds, setCheckInUserIds] = useState<Set<number>>(new Set())
@@ -848,6 +860,54 @@ function UsersSection({ onRegisterAdd, highlightUserId }: { onRegisterAdd?: (fn:
     })
   }
 
+  const handleSaveGroupDayOff = () => {
+    if (!groupDayOffTargetId || !groupDayOffStartDate) {
+      err('Please select a group and set a start date.'); return
+    }
+    const pattern = groupDayOffSlotDays.slice(0, groupDayOffSlotCount)
+    const filledSlots = pattern.filter(s => s.length > 0)
+    if (filledSlots.length === 0) {
+      err('Please select at least one day off in a slot.'); return
+    }
+    const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+    const summary = pattern.map((slot, i) =>
+      `Slot ${i + 1}: ${slot.length ? slot.map(d => DOW[d]).join(', ') : 'No day off'}`
+    ).join('\n')
+    const groupLabel = groupDayOffType === 'campus'
+      ? campuses.find(c => c.id === groupDayOffTargetId)?.fullName ?? `Campus #${groupDayOffTargetId}`
+      : shifts.find(s => s.id === groupDayOffTargetId)?.name ?? `Shift #${groupDayOffTargetId}`
+    showGroupDayOffConfirm({
+      title: 'Apply to Group',
+      message: `Apply day-off rotation to all users in "${groupLabel}"?\n\n${summary}`,
+      icon: 'users', iconColor: '#B45309', iconBg: '#FEF9C3',
+      buttons: [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Apply', onPress: async () => {
+          try {
+            const result = await bulkUpsertDayOffRotation({
+              campusId: groupDayOffType === 'campus' ? groupDayOffTargetId : null,
+              shiftScheduleId: groupDayOffType === 'shift' ? groupDayOffTargetId : null,
+              startDate: groupDayOffStartDate,
+              pattern,
+              periodDays: groupDayOffPeriodDays,
+              enabled: groupDayOffEnabled,
+            })
+            // Refresh flags
+            const list = await adminService.getUsers()
+            await loadDayOffFlags(list)
+            setGroupDayOffModal(false)
+            showAlert({
+              title: 'Done',
+              message: result.message,
+              icon: 'check-circle', iconColor: '#10B981', iconBg: '#D1FAE5',
+              buttons: [{ text: 'OK' }],
+            })
+          } catch (e: any) { err(e?.response?.data?.message || e.message) }
+        }},
+      ],
+    })
+  }
+
   const handleAssign = () => {
     if (!assignItem || !selectedShiftId) return
     showAssignConfirm({
@@ -929,6 +989,20 @@ function UsersSection({ onRegisterAdd, highlightUserId }: { onRegisterAdd?: (fn:
           <TouchableOpacity style={s.excelBtn} onPress={handleExport} disabled={exporting}>
             {exporting ? <ActivityIndicator size="small" color="#6366F1" /> : <FontAwesome5 iconStyle="solid" name="cloud-download-alt" size={15} color="#6366F1" />}
             <Text style={[s.excelBtnTxt, { color: '#6366F1' }]}>Export</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={s.excelBtn} onPress={() => {
+            setGroupDayOffType('campus')
+            setGroupDayOffTargetId(null)
+            setGroupDayOffStartDate(new Date().toISOString().split('T')[0])
+            setGroupDayOffSlotCount(2)
+            setGroupDayOffSlotDays([[], []])
+            setGroupDayOffPeriodDays(7)
+            setGroupDayOffEnabled(true)
+            setShowGroupDropdown(false)
+            setGroupDayOffModal(true)
+          }}>
+            <FontAwesome5 iconStyle="solid" name="calendar-times" size={15} color="#B45309" />
+            <Text style={[s.excelBtnTxt, { color: '#B45309' }]}>Group Off</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -1389,8 +1463,8 @@ function UsersSection({ onRegisterAdd, highlightUserId }: { onRegisterAdd?: (fn:
                                 setDayOffSlotDays(prev => {
                                   const copy = prev.map(a => [...a])
                                   while (copy.length <= si) copy.push([])
-                                  if (checked) copy[si] = copy[si].filter(d => d !== dow)
-                                  else copy[si] = [...copy[si], dow].sort((a, b) => a - b)
+                                  // Single-select per slot: tap again to deselect
+                                  copy[si] = checked ? [] : [dow]
                                   return copy
                                 })
                               }}
@@ -1441,6 +1515,164 @@ function UsersSection({ onRegisterAdd, highlightUserId }: { onRegisterAdd?: (fn:
           </KeyboardAvoidingView>
         </View>
         <AppAlert {...dayOffConfirmProps} useModal={false} />
+      </Modal>
+
+      {/* Group Day-Off Rotation Modal */}
+      <Modal visible={groupDayOffModal} transparent animationType="slide" onRequestClose={() => setGroupDayOffModal(false)}>
+        <View style={s.overlay}>
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+          <View style={[s.sheet, { flex: 1, paddingTop: insets.top + 16 }]}>
+            <View style={s.sheetHeaderRow}>
+              <Text style={s.sheetTitle}>Group Day-Off Rotation</Text>
+              <TouchableOpacity onPress={() => setGroupDayOffModal(false)} style={s.sheetCloseBtn}>
+                <FontAwesome5 iconStyle="solid" name="times" size={20} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+            <Text style={[s.itemSub, { marginBottom: 16 }]}>Apply the same day-off rotation to all users in a campus or shift.</Text>
+            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+              {/* Group type selector */}
+              <Text style={[s.formSection, { marginTop: 0 }]}>Apply To</Text>
+              <View style={{ flexDirection: 'row', gap: 10, marginBottom: 8 }}>
+                {(['campus', 'shift'] as const).map(t => (
+                  <TouchableOpacity
+                    key={t}
+                    style={[s.roleBtn, groupDayOffType === t && s.roleBtnActive, { flex: 1 }]}
+                    onPress={() => { setGroupDayOffType(t); setGroupDayOffTargetId(null); setShowGroupDropdown(false) }}
+                  >
+                    <Text style={[s.roleTxt, groupDayOffType === t && s.roleTxtActive]}>
+                      {t === 'campus' ? 'Campus' : 'Shift'}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              {/* Campus or Shift dropdown */}
+              <Text style={s.formSection}>{groupDayOffType === 'campus' ? 'Select Campus' : 'Select Shift'}</Text>
+              {(() => {
+                const items = (groupDayOffType === 'campus' ? campuses : shifts) as any[]
+                const selected = items.find(i => i.id === groupDayOffTargetId)
+                const label = selected ? (selected.fullName ?? selected.name ?? `#${selected.id}`) : `Select ${groupDayOffType === 'campus' ? 'campus' : 'shift'}...`
+                return (
+                  <>
+                    <TouchableOpacity style={s.dropdownBtn} onPress={() => setShowGroupDropdown(v => !v)}>
+                      <FontAwesome5 iconStyle="solid" name={groupDayOffType === 'campus' ? 'building' : 'layer-group'} size={18} color="#6366F1" />
+                      <Text style={[s.dropdownBtnTxt, !groupDayOffTargetId && { color: '#94A3B8' }]} numberOfLines={1}>{label}</Text>
+                      <FontAwesome5 iconStyle="solid" name={showGroupDropdown ? 'chevron-up' : 'chevron-down'} size={16} color="#94A3B8" />
+                    </TouchableOpacity>
+                    {showGroupDropdown && (
+                      <View style={s.dropdownList}>
+                        {items.map(item => (
+                          <TouchableOpacity
+                            key={item.id}
+                            style={[s.dropdownItem, groupDayOffTargetId === item.id && s.dropdownItemActive]}
+                            onPress={() => { setGroupDayOffTargetId(item.id); setShowGroupDropdown(false) }}
+                          >
+                            <Text style={[s.dropdownItemTxt, groupDayOffTargetId === item.id && s.dropdownItemTxtActive]} numberOfLines={1}>
+                              {item.fullName ?? item.name ?? `#${item.id}`}
+                            </Text>
+                            {groupDayOffTargetId === item.id && <FontAwesome5 iconStyle="solid" name="check" size={16} color="#6366F1" />}
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    )}
+                  </>
+                )
+              })()}
+
+              {/* Start Date */}
+              <Text style={s.formSection}>Start Date</Text>
+              <AppInput
+                label="Start Date (YYYY-MM-DD)"
+                placeholder="e.g. 2025-01-06"
+                value={groupDayOffStartDate}
+                onChangeText={setGroupDayOffStartDate}
+                leftIcon="calendar-alt"
+              />
+
+              {/* Number of rotation slots */}
+              <Text style={s.formSection}>Rotation Slots</Text>
+              <View style={{ flexDirection: 'row', gap: 10, marginBottom: 8 }}>
+                {[1, 2, 3, 4].map(n => (
+                  <TouchableOpacity
+                    key={n}
+                    style={[s.roleBtn, groupDayOffSlotCount === n && s.roleBtnActive, { flex: 1 }]}
+                    onPress={() => {
+                      setGroupDayOffSlotCount(n)
+                      setGroupDayOffSlotDays(prev => {
+                        const copy = [...prev]
+                        while (copy.length < n) copy.push([])
+                        return copy.slice(0, n)
+                      })
+                    }}
+                  >
+                    <Text style={[s.roleTxt, groupDayOffSlotCount === n && s.roleTxtActive]}>{n}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              {/* Per-slot day-of-week checkboxes (single-select) */}
+              {Array.from({ length: groupDayOffSlotCount }, (_, si) => (
+                <View key={si} style={{ marginBottom: 12 }}>
+                  <Text style={s.formSection}>Slot {si + 1} — Off Day</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                    {(['Sun','Mon','Tue','Wed','Thu','Fri','Sat'] as const).map((label, dow) => {
+                      const checked = (groupDayOffSlotDays[si] ?? []).includes(dow)
+                      return (
+                        <TouchableOpacity
+                          key={dow}
+                          style={[s.roleBtn, checked && s.roleBtnActive, { minWidth: 46 }]}
+                          onPress={() => {
+                            setGroupDayOffSlotDays(prev => {
+                              const copy = prev.map(a => [...a])
+                              while (copy.length <= si) copy.push([])
+                              copy[si] = checked ? [] : [dow]
+                              return copy
+                            })
+                          }}
+                        >
+                          <Text style={[s.roleTxt, checked && s.roleTxtActive]}>{label}</Text>
+                        </TouchableOpacity>
+                      )
+                    })}
+                  </View>
+                </View>
+              ))}
+
+              {/* Period Days */}
+              <Text style={s.formSection}>Period Days (per slot)</Text>
+              <View style={{ flexDirection: 'row', gap: 10, marginBottom: 8 }}>
+                {[7, 14].map(d => (
+                  <TouchableOpacity
+                    key={d}
+                    style={[s.roleBtn, groupDayOffPeriodDays === d && s.roleBtnActive, { flex: 1 }]}
+                    onPress={() => setGroupDayOffPeriodDays(d)}
+                  >
+                    <Text style={[s.roleTxt, groupDayOffPeriodDays === d && s.roleTxtActive]}>{d} days</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              {/* Enabled */}
+              <Text style={s.formSection}>Status</Text>
+              <TouchableOpacity style={s.checkRow} onPress={() => setGroupDayOffEnabled(v => !v)}>
+                <View style={[s.checkbox, groupDayOffEnabled && s.checkboxOn]}>
+                  {groupDayOffEnabled && <FontAwesome5 iconStyle="solid" name="check" size={14} color="#fff" />}
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.toggleLabel}>Enable Rotation</Text>
+                  <Text style={s.toggleSub}>{groupDayOffEnabled ? 'Active — scans blocked on off days' : 'Paused'}</Text>
+                </View>
+              </TouchableOpacity>
+
+              <View style={{ height: 16 }} />
+              <AppButton title="Apply to Group" onPress={handleSaveGroupDayOff} loading={isLoading} fullWidth style={{ marginBottom: 10 }} />
+              <AppButton title="Cancel" variant="secondary" onPress={() => setGroupDayOffModal(false)} fullWidth />
+              <View style={{ height: 16 }} />
+            </ScrollView>
+          </View>
+          </KeyboardAvoidingView>
+        </View>
+        <AppAlert {...groupDayOffConfirmProps} useModal={false} />
       </Modal>
 
       <AppAlert {...alertProps} />

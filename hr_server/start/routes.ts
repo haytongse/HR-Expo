@@ -168,6 +168,7 @@ router
         router.get('/day-off-rotations/:userId', [AdminDayOffRotationsController, 'showByUser'])
         router.put('/day-off-rotations/:userId', [AdminDayOffRotationsController, 'upsert'])
         router.delete('/day-off-rotations/:userId', [AdminDayOffRotationsController, 'destroy'])
+        router.post('/day-off-rotations/bulk', [AdminDayOffRotationsController, 'bulkUpsert'])
 
         // Shift Schedules
         router.get('/shifts', [AdminShiftSchedulesController, 'index'])

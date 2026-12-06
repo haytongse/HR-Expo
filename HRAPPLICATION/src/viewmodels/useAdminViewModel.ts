@@ -147,6 +147,13 @@ export const useAdminViewModel = () => {
     finally { setIsLoading(false) }
   }
 
+  const bulkUpsertDayOffRotation = async (data: Parameters<typeof adminService.bulkUpsertDayOffRotation>[0]) => {
+    setIsLoading(true)
+    try { return await adminService.bulkUpsertDayOffRotation(data) }
+    catch (e: any) { setError(e.response?.data?.message || e.message); throw e }
+    finally { setIsLoading(false) }
+  }
+
   const loadCampuses = useCallback(async () => {
     try {
       const data = await adminService.getCampuses()
@@ -352,7 +359,7 @@ export const useAdminViewModel = () => {
     createShift, updateShift, deleteShift,
     createTimetable, updateTimetable, deleteTimetable,
     assignUserToShift, getRotation, upsertRotation, deleteRotation,
-    getDayOffRotation, upsertDayOffRotation, deleteDayOffRotation,
+    getDayOffRotation, upsertDayOffRotation, deleteDayOffRotation, bulkUpsertDayOffRotation,
     createCampus, updateCampus, deleteCampus, addCampusWifi, deleteCampusWifi,
     loadPublicHolidays, createPublicHoliday, updatePublicHoliday, deletePublicHoliday,
     loadPermissions, approvePermission, rejectPermission,
