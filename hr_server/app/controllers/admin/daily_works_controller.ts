@@ -25,7 +25,7 @@ export default class AdminDailyWorksController {
     }
 
     const query = DailyWork.query()
-      .preload('user').preload('campus').preload('approver')
+      .preload('user').preload('campus').preload('approver').preload('photos')
       .where('year', year).where('month', month)
       .orderBy('user_id', 'asc').orderBy('day', 'asc')
     if (campusId !== null) query.where('campus_id', campusId)

@@ -434,6 +434,7 @@ function UsersSection({ onRegisterAdd, highlightUserId }: { onRegisterAdd?: (fn:
   const { users, isLoading, loadUsers, createUser, updateUser, deleteUser, campuses, loadCampuses, shifts, loadShifts, assignUserToShift, getRotation, upsertRotation, deleteRotation } = useAdminViewModel()
   const { showAlert: showConfirm, alertProps: confirmProps } = useAlert()
   const { showAlert: showAssignConfirm, alertProps: assignConfirmProps } = useAlert()
+  const { showAlert: showRotationConfirm, alertProps: rotationConfirmProps } = useAlert()
   const insets = useSafeAreaInsets()
   const [modal, setModal]                   = useState(false)
   const [fullName, setFullName]             = useState('')
@@ -546,6 +547,18 @@ function UsersSection({ onRegisterAdd, highlightUserId }: { onRegisterAdd?: (fn:
       buttons: [
         { text: 'Keep Editing', style: 'cancel' },
         { text: 'Discard', onPress: () => { setModal(false); setEditingUser(null); resetForm() } },
+      ],
+    })
+  }
+
+  const confirmRotationClose = () => {
+    showRotationConfirm({
+      title: 'Close',
+      message: 'Are you sure you want to close? Unsaved changes will be lost.',
+      icon: 'exclamation-triangle', iconColor: '#F59E0B', iconBg: '#FEF3C7',
+      buttons: [
+        { text: 'Stay', style: 'cancel' },
+        { text: 'Close', onPress: () => setRotationModal(false) },
       ],
     })
   }
@@ -669,7 +682,8 @@ function UsersSection({ onRegisterAdd, highlightUserId }: { onRegisterAdd?: (fn:
         setRotPeriodDays(r.periodDays)
         setRotEnabled(r.enabled)
       } else {
-        setRotShiftAId(null); setRotShiftBId(null)
+        setRotShiftAId(user.shiftSchedule?.id ?? null)
+        setRotShiftBId(null)
         setRotStartDate(new Date().toISOString().split('T')[0])
         setRotPeriodDays(7); setRotEnabled(true)
       }
@@ -677,27 +691,49 @@ function UsersSection({ onRegisterAdd, highlightUserId }: { onRegisterAdd?: (fn:
     finally { setRotLoading(false) }
   }
 
-  const handleSaveRotation = async () => {
+  const handleSaveRotation = () => {
     if (!rotationUser || !rotShiftAId || !rotShiftBId || !rotStartDate) {
       err('Please fill in all rotation fields.'); return
     }
-    try {
-      await upsertRotation(rotationUser.id, {
-        shiftAId: rotShiftAId, shiftBId: rotShiftBId,
-        rotationStartDate: rotStartDate, periodDays: rotPeriodDays, enabled: rotEnabled,
-      })
-      setUserRotations(prev => ({ ...prev, [rotationUser.id]: rotEnabled }))
-      setRotationModal(false)
-    } catch (e: any) { err(e?.response?.data?.message || e.message) }
+    const shiftAName = shifts.find(s => s.id === rotShiftAId)?.name ?? `Shift #${rotShiftAId}`
+    const shiftBName = shifts.find(s => s.id === rotShiftBId)?.name ?? `Shift #${rotShiftBId}`
+    showRotationConfirm({
+      title: 'Save Rotation',
+      message: `Set rotation for "${rotationUser.fullName || rotationUser.email}"?\n\n${shiftAName} → ${shiftBName}, every ${rotPeriodDays} day(s)`,
+      icon: 'sync-alt', iconColor: '#0284C7', iconBg: '#E0F2FE',
+      buttons: [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Save', onPress: async () => {
+          try {
+            await upsertRotation(rotationUser.id, {
+              shiftAId: rotShiftAId, shiftBId: rotShiftBId,
+              rotationStartDate: rotStartDate, periodDays: rotPeriodDays, enabled: rotEnabled,
+            })
+            setUserRotations(prev => ({ ...prev, [rotationUser.id]: rotEnabled }))
+            setRotationModal(false)
+          } catch (e: any) { err(e?.response?.data?.message || e.message) }
+        }},
+      ],
+    })
   }
 
-  const handleDeleteRotation = async () => {
+  const handleDeleteRotation = () => {
     if (!rotationUser) return
-    try {
-      await deleteRotation(rotationUser.id)
-      setUserRotations(prev => ({ ...prev, [rotationUser.id]: false }))
-      setRotationModal(false)
-    } catch (e: any) { err(e?.response?.data?.message || e.message) }
+    showRotationConfirm({
+      title: 'Remove Rotation',
+      message: `Remove rotation for "${rotationUser.fullName || rotationUser.email}"? This cannot be undone.`,
+      icon: 'trash-alt', iconColor: '#EF4444', iconBg: '#FEE2E2',
+      buttons: [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Remove', style: 'destructive', onPress: async () => {
+          try {
+            await deleteRotation(rotationUser.id)
+            setUserRotations(prev => ({ ...prev, [rotationUser.id]: false }))
+            setRotationModal(false)
+          } catch (e: any) { err(e?.response?.data?.message || e.message) }
+        }},
+      ],
+    })
   }
 
   const handleAssign = () => {
@@ -1053,13 +1089,13 @@ function UsersSection({ onRegisterAdd, highlightUserId }: { onRegisterAdd?: (fn:
       </Modal>
 
       {/* Rotation Modal */}
-      <Modal visible={rotationModal} transparent animationType="slide" onRequestClose={() => setRotationModal(false)}>
+      <Modal visible={rotationModal} transparent animationType="slide" onRequestClose={confirmRotationClose}>
         <View style={s.overlay}>
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-          <View style={[s.sheet, { paddingTop: 24, paddingBottom: 24, paddingHorizontal: 20 }]}>
+          <View style={[s.sheet, { flex: 1, paddingTop: insets.top + 16 }]}>
             <View style={s.sheetHeaderRow}>
               <Text style={s.sheetTitle}>Shift Rotation</Text>
-              <TouchableOpacity onPress={() => setRotationModal(false)} style={s.sheetCloseBtn}>
+              <TouchableOpacity onPress={confirmRotationClose} style={s.sheetCloseBtn}>
                 <FontAwesome5 iconStyle="solid" name="times" size={20} color="#64748B" />
               </TouchableOpacity>
             </View>
@@ -1153,13 +1189,14 @@ function UsersSection({ onRegisterAdd, highlightUserId }: { onRegisterAdd?: (fn:
                 <View style={{ height: 16 }} />
                 <AppButton title="Save Rotation" onPress={handleSaveRotation} loading={isLoading} fullWidth style={{ marginBottom: 10 }} />
                 <AppButton title="Remove Rotation" variant="danger" onPress={handleDeleteRotation} fullWidth style={{ marginBottom: 10 }} />
-                <AppButton title="Cancel" variant="secondary" onPress={() => setRotationModal(false)} fullWidth />
+                <AppButton title="Cancel" variant="secondary" onPress={confirmRotationClose} fullWidth />
                 <View style={{ height: 16 }} />
               </ScrollView>
             )}
           </View>
           </KeyboardAvoidingView>
         </View>
+        <AppAlert {...rotationConfirmProps} useModal={false} />
       </Modal>
 
       <AppAlert {...alertProps} />
@@ -2250,12 +2287,17 @@ function DailyWorkSection() {
             const name = item.user?.fullName || item.user?.email || `User #${item.userId}`
             const dateStr = item.day ? `${String(item.day).padStart(2,'0')} ${DW_MONTH_NAMES[(item.month ?? 1) - 1]} ${item.year}` : '—'
             const isActioning = actionId === item.id
+            const photoPath = item.photos?.[0]?.photoPath ?? item.photoPath ?? null
             return (
               <View style={s.listItem}>
                 <View style={s.rowItem}>
-                  <View style={[s.iconBox, { backgroundColor: '#FFEDD5' }]}>
-                    <FontAwesome5 iconStyle="solid" name="briefcase" size={22} color="#F97316" />
-                  </View>
+                  {photoPath ? (
+                    <Image source={{ uri: `${SERVER_URL}${photoPath}` }} style={s.dwThumb} resizeMode="cover" />
+                  ) : (
+                    <View style={[s.iconBox, { backgroundColor: '#FFEDD5' }]}>
+                      <FontAwesome5 iconStyle="solid" name="briefcase" size={22} color="#F97316" />
+                    </View>
+                  )}
                   <View style={{ flex: 1 }}>
                     <Text style={s.itemTitle}>{name}</Text>
                     <Text style={s.itemSub}>{dateStr}{item.time ? `  ·  ${item.time}` : ''}</Text>
@@ -2710,6 +2752,7 @@ const s = StyleSheet.create({
   listItem: { backgroundColor: '#fff', paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
   rowItem: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   iconBox: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  dwThumb: { width: 44, height: 44, borderRadius: 12 },
   ava: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#6366F1', alignItems: 'center', justifyContent: 'center' },
   avaTxt: { fontSize: 16, fontWeight: '700', color: '#fff' },
   pill: { marginTop: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, alignSelf: 'flex-start' },
