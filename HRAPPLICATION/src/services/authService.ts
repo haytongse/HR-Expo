@@ -29,7 +29,7 @@ export const authService = {
   },
 
   async logout(): Promise<void> {
-    try { await api.post('/auth/logout') } catch {}
+    api.post('/auth/logout').catch(() => {})
     await AsyncStorage.removeItem('access_token')
   },
 
@@ -72,6 +72,10 @@ export const authService = {
     const res = await api.post('/account/profile-picture', { photo_base64: base64 })
     const d = res.data.data ?? res.data
     return d.profilePicture
+  },
+
+  async clearFcmToken(): Promise<void> {
+    await api.delete('/account/fcm-token')
   },
 
   async registerFcmToken(fcmToken: string): Promise<void> {

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react'
+import React, { useRef, useState, useEffect } from 'react'
 import {
   View, Text, StyleSheet, Animated, Modal, TouchableOpacity,
   Platform, StatusBar, Image, TextInput, ScrollView, ActivityIndicator,
@@ -17,6 +17,7 @@ import { navigationRef } from '../navigation/navigationRef'
 import DateTimePicker from '@react-native-community/datetimepicker'
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker'
 import { useLanguage } from '../i18n/LanguageContext'
+import AsyncStorage from '@react-native-async-storage/async-storage'
 
 const HEADER_EXPANDED = 220
 const HEADER_COLLAPSED = 70
@@ -52,6 +53,11 @@ function ProfileContent() {
 
   const [showSignOut, setShowSignOut] = useState(false)
   const [showEdit, setShowEdit] = useState(false)
+  const [fcmToken, setFcmToken] = useState<string | null>(null)
+
+  useEffect(() => {
+    AsyncStorage.getItem('fcm_token').then(t => setFcmToken(t)).catch(() => {})
+  }, [])
   const [saving, setSaving] = useState(false)
   const [uploadingPic, setUploadingPic] = useState(false)
 
@@ -318,6 +324,19 @@ function ProfileContent() {
           </TouchableOpacity>
         </View>
 
+        {/* FCM Token */}
+        <View style={styles.fcmCard}>
+          <View style={styles.fcmHeader}>
+            <FontAwesome5 iconStyle="solid" name="bell" size={12} color="#6366F1" />
+            <Text style={styles.fcmLabel}>FCM Push Token</Text>
+          </View>
+          {fcmToken ? (
+            <Text style={styles.fcmValue} selectable numberOfLines={3}>{fcmToken}</Text>
+          ) : (
+            <Text style={styles.fcmEmpty}>Not registered yet — log out and log back in</Text>
+          )}
+        </View>
+
         {/* Sign Out */}
         <TouchableOpacity style={styles.signOutBtn} onPress={() => setShowSignOut(true)} activeOpacity={0.8}>
           <View style={styles.signOutIcon}>
@@ -351,12 +370,12 @@ function ProfileContent() {
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.confirmBtn}
+                activeOpacity={0.8}
                 onPress={async () => {
                   setShowSignOut(false)
-                  await signOut()
+                  try { await signOut() } catch {}
                   navigationRef.reset({ index: 0, routes: [{ name: 'Login' }] })
                 }}
-                activeOpacity={0.8}
               >
                 <Text style={styles.confirmTxt}>{t('profile_logout')}</Text>
               </TouchableOpacity>
@@ -530,6 +549,18 @@ const styles = StyleSheet.create({
   sep:         { height: 1, backgroundColor: '#F8FAFC', marginVertical: 14, marginLeft: 54 },
   statusChip:    { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10 },
   statusChipTxt: { fontSize: 12, fontWeight: '700', textTransform: 'capitalize' },
+
+  // FCM token card
+  fcmCard: {
+    marginHorizontal: 16, marginTop: 14, backgroundColor: '#fff',
+    borderRadius: 20, padding: 16,
+    shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 10,
+    shadowOffset: { width: 0, height: 2 }, elevation: 2,
+  },
+  fcmHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
+  fcmLabel:  { fontSize: 11, fontWeight: '700', color: '#6366F1', textTransform: 'uppercase', letterSpacing: 0.6 },
+  fcmValue:  { fontSize: 11, color: '#475569', fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace', lineHeight: 16 },
+  fcmEmpty:  { fontSize: 12, color: '#94A3B8', fontStyle: 'italic' },
 
   // Sign out
   signOutBtn: {

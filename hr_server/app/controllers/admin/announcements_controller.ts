@@ -3,6 +3,7 @@ import AnnouncementPhoto from '#models/announcement_photo'
 import type { HttpContext } from '@adonisjs/core/http'
 import { DateTime } from 'luxon'
 import db from '@adonisjs/lucid/services/db'
+import { sendPushNotifications } from '#services/notification_service'
 
 async function savePhotos(base64List: string[]): Promise<string[]> {
   const app = (await import('@adonisjs/core/services/app')).default
@@ -66,6 +67,23 @@ export default class AnnouncementsController {
       .insert({ user_id: user.id, announcement_id: announcement.id })
       .onConflict(['user_id', 'announcement_id'])
       .ignore()
+
+    // Send immediate push notification to users with FCM tokens in the same campus.
+    // Scheduled announcements are handled by the cron scheduler instead.
+    if (!announcement.scheduledAt) {
+      const tokenQuery = db.from('users').whereNotNull('fcm_token').select('fcm_token')
+      if (campusId !== null) tokenQuery.where('campus_id', campusId)
+      const rows: { fcm_token: string }[] = await tokenQuery
+      const tokens = rows.map((r) => r.fcm_token).filter(Boolean)
+      if (tokens.length > 0) {
+        sendPushNotifications(tokens, announcement.title, announcement.body ?? 'New announcement posted', {
+          type: 'announcement',
+          id: String(announcement.id),
+        }).catch((e) => console.error('[Announcement] Push error:', e))
+      }
+      announcement.notified = true
+      await announcement.save()
+    }
 
     return response.created(announcement)
   }

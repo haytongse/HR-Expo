@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react'
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity,
   Modal, RefreshControl, StatusBar, ActivityIndicator, ScrollView,
-  KeyboardAvoidingView, Platform, Alert, Image, TextInput, Dimensions,
+  KeyboardAvoidingView, Platform, Alert, Image, TextInput, Dimensions, BackHandler,
 } from 'react-native'
 import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -1847,26 +1847,45 @@ function ShiftsTab({ vm, onRegisterAdd }: { vm: ReturnType<typeof useAdminViewMo
               <Text style={[s.dobBtnTxt, !startDate && { color: '#94A3B8' }]}>{startDate ? toDateStr(startDate) : 'Start Date'}</Text>
             </TouchableOpacity>
             {showStart && (
-              <View style={s.pickerWrap}>
-                <View style={s.pickerActions}>
-                  <TouchableOpacity onPress={() => setShowStart(false)}><Text style={s.pickerCancelTxt}>Cancel</Text></TouchableOpacity>
-                  <TouchableOpacity onPress={() => { setStartDate(tempStartDate); setShowStart(false) }}><Text style={s.pickerDoneTxt}>Done</Text></TouchableOpacity>
+              Platform.OS === 'android' ? (
+                <DateTimePicker
+                  value={tempStartDate}
+                  mode="date"
+                  display="default"
+                  onChange={(e, d) => { setShowStart(false); if (e.type === 'set' && d) setStartDate(d) }}
+                />
+              ) : (
+                <View style={s.pickerWrap}>
+                  <View style={s.pickerActions}>
+                    <TouchableOpacity onPress={() => setShowStart(false)}><Text style={s.pickerCancelTxt}>Cancel</Text></TouchableOpacity>
+                    <TouchableOpacity onPress={() => { setStartDate(tempStartDate); setShowStart(false) }}><Text style={s.pickerDoneTxt}>Done</Text></TouchableOpacity>
+                  </View>
+                  <DateTimePicker value={tempStartDate} mode="date" display="spinner" onValueChange={(_e, d) => { if (d) setTempStartDate(d) }} />
                 </View>
-                <DateTimePicker value={tempStartDate} mode="date" display="spinner" onValueChange={(_e, d) => { if (d) setTempStartDate(d) }} />
-              </View>
+              )
             )}
             <TouchableOpacity style={s.dobBtn} onPress={() => { setTempEndDate(endDate ?? new Date()); setShowEnd(true) }}>
               <FontAwesome5 iconStyle="solid" name="calendar-alt" size={18} color="#6366F1" />
               <Text style={[s.dobBtnTxt, !endDate && { color: '#94A3B8' }]}>{endDate ? toDateStr(endDate) : 'End Date'}</Text>
             </TouchableOpacity>
             {showEnd && (
-              <View style={s.pickerWrap}>
-                <View style={s.pickerActions}>
-                  <TouchableOpacity onPress={() => setShowEnd(false)}><Text style={s.pickerCancelTxt}>Cancel</Text></TouchableOpacity>
-                  <TouchableOpacity onPress={() => { setEndDate(tempEndDate); setShowEnd(false) }}><Text style={s.pickerDoneTxt}>Done</Text></TouchableOpacity>
+              Platform.OS === 'android' ? (
+                <DateTimePicker
+                  value={tempEndDate}
+                  mode="date"
+                  display="default"
+                  minimumDate={startDate ?? undefined}
+                  onChange={(e, d) => { setShowEnd(false); if (e.type === 'set' && d) setEndDate(d) }}
+                />
+              ) : (
+                <View style={s.pickerWrap}>
+                  <View style={s.pickerActions}>
+                    <TouchableOpacity onPress={() => setShowEnd(false)}><Text style={s.pickerCancelTxt}>Cancel</Text></TouchableOpacity>
+                    <TouchableOpacity onPress={() => { setEndDate(tempEndDate); setShowEnd(false) }}><Text style={s.pickerDoneTxt}>Done</Text></TouchableOpacity>
+                  </View>
+                  <DateTimePicker value={tempEndDate} mode="date" display="spinner" minimumDate={startDate ?? undefined} onValueChange={(_e, d) => { if (d) setTempEndDate(d) }} />
                 </View>
-                <DateTimePicker value={tempEndDate} mode="date" display="spinner" minimumDate={startDate ?? undefined} onValueChange={(_e, d) => { if (d) setTempEndDate(d) }} />
-              </View>
+              )
             )}
             <AppInput label="Allow Before (min)" placeholder="15" value={before} onChangeText={setBefore} keyboardType="numeric" leftIcon="clock" />
             <AppInput label="Allow After (min)" placeholder="30" value={after} onChangeText={setAfter} keyboardType="numeric" leftIcon="clock" />
@@ -2039,26 +2058,44 @@ function TimetableTab({ vm, onRegisterAdd }: { vm: ReturnType<typeof useAdminVie
               <Text style={s.dobBtnTxt}>{toTimeStr(start)}</Text>
             </TouchableOpacity>
             {showStart && (
-              <View style={s.pickerWrap}>
-                <View style={s.pickerActions}>
-                  <TouchableOpacity onPress={() => setShowStart(false)}><Text style={s.pickerCancelTxt}>Cancel</Text></TouchableOpacity>
-                  <TouchableOpacity onPress={() => { setStart(tempStart); setShowStart(false) }}><Text style={s.pickerDoneTxt}>Done</Text></TouchableOpacity>
+              Platform.OS === 'android' ? (
+                <DateTimePicker
+                  value={tempStart}
+                  mode="time"
+                  display="default"
+                  onChange={(e, d) => { setShowStart(false); if (e.type === 'set' && d) setStart(d) }}
+                />
+              ) : (
+                <View style={s.pickerWrap}>
+                  <View style={s.pickerActions}>
+                    <TouchableOpacity onPress={() => setShowStart(false)}><Text style={s.pickerCancelTxt}>Cancel</Text></TouchableOpacity>
+                    <TouchableOpacity onPress={() => { setStart(tempStart); setShowStart(false) }}><Text style={s.pickerDoneTxt}>Done</Text></TouchableOpacity>
+                  </View>
+                  <DateTimePicker value={tempStart} mode="time" display="spinner" onValueChange={(_e, d) => { if (d) setTempStart(d) }} />
                 </View>
-                <DateTimePicker value={tempStart} mode="time" display="spinner" onValueChange={(_e, d) => { if (d) setTempStart(d) }} />
-              </View>
+              )
             )}
             <TouchableOpacity style={s.dobBtn} onPress={() => { setTempEnd(end); setShowEnd(true) }}>
               <FontAwesome5 iconStyle="solid" name="clock" size={18} color="#6366F1" />
               <Text style={s.dobBtnTxt}>{toTimeStr(end)}</Text>
             </TouchableOpacity>
             {showEnd && (
-              <View style={s.pickerWrap}>
-                <View style={s.pickerActions}>
-                  <TouchableOpacity onPress={() => setShowEnd(false)}><Text style={s.pickerCancelTxt}>Cancel</Text></TouchableOpacity>
-                  <TouchableOpacity onPress={() => { setEnd(tempEnd); setShowEnd(false) }}><Text style={s.pickerDoneTxt}>Done</Text></TouchableOpacity>
+              Platform.OS === 'android' ? (
+                <DateTimePicker
+                  value={tempEnd}
+                  mode="time"
+                  display="default"
+                  onChange={(e, d) => { setShowEnd(false); if (e.type === 'set' && d) setEnd(d) }}
+                />
+              ) : (
+                <View style={s.pickerWrap}>
+                  <View style={s.pickerActions}>
+                    <TouchableOpacity onPress={() => setShowEnd(false)}><Text style={s.pickerCancelTxt}>Cancel</Text></TouchableOpacity>
+                    <TouchableOpacity onPress={() => { setEnd(tempEnd); setShowEnd(false) }}><Text style={s.pickerDoneTxt}>Done</Text></TouchableOpacity>
+                  </View>
+                  <DateTimePicker value={tempEnd} mode="time" display="spinner" onValueChange={(_e, d) => { if (d) setTempEnd(d) }} />
                 </View>
-                <DateTimePicker value={tempEnd} mode="time" display="spinner" onValueChange={(_e, d) => { if (d) setTempEnd(d) }} />
-              </View>
+              )
             )}
             <Text style={s.dayLabel}>Day of Week</Text>
             <View style={s.daysRow}>
@@ -3233,6 +3270,14 @@ export default function ManageDetailScreen() {
   const { section, title, highlightUserId } = route.params as { section: string; title: string; highlightUserId?: number }
   const [addFn, setAddFn] = useState<(() => void) | null>(null)
 
+  useFocusEffect(useCallback(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      navigation.pop()
+      return true
+    })
+    return () => sub.remove()
+  }, [navigation]))
+
   const registerAdd = useCallback((fn: () => void) => {
     setAddFn(() => fn)
   }, [])
@@ -3257,7 +3302,7 @@ export default function ManageDetailScreen() {
     <View style={s.container}>
       <StatusBar barStyle="light-content" backgroundColor="#6366F1" />
       <View style={[s.header, { paddingTop: insets.top + 12 }]}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={s.backBtn} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+        <TouchableOpacity onPress={() => navigation.pop()} style={s.backBtn} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
           <FontAwesome5 iconStyle="solid" name="arrow-left" size={22} color="#fff" />
         </TouchableOpacity>
         <Text style={s.headerTitle}>{title}</Text>

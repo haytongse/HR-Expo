@@ -7,6 +7,8 @@ import { useAttendanceViewModel } from '../viewmodels/useAttendanceViewModel'
 import { attendanceService } from '../services/attendanceService'
 import { adminService } from '../services/adminService'
 import { announcementService } from '../services/announcementService'
+import { authService } from '../services/authService'
+import { notificationService } from '../services/notificationService'
 import FontAwesome5 from '@react-native-vector-icons/fontawesome5'
 import { RootState } from '../store'
 import { useAppPermissions } from '../hooks/useAppPermissions'
@@ -168,6 +170,14 @@ export default function HomeScreen() {
   }, [loadTodayCheckIns, loadAdminData, isAdmin, thisYear, thisMonth])
 
   useEffect(() => { loadAll() }, [loadAll])
+
+  // Re-schedule check-in/out reminders whenever today's check-ins are updated
+  useEffect(() => {
+    if (isAdmin) return
+    authService.getMyShift()
+      .then(myShift => notificationService.scheduleCheckReminders(myShift, todayCheckIns, user?.noCheckOut))
+      .catch(() => {})
+  }, [todayCheckIns, isAdmin, user?.noCheckOut])
 
   useEffect(() => {
     if (!user?.campusId) return
@@ -699,6 +709,18 @@ export default function HomeScreen() {
             />
           )}
         </View>}
+
+        {/* Android push notification test button — remove after testing */}
+        {Platform.OS === 'android' && (
+          <View style={{ paddingHorizontal: 16, paddingBottom: 16 }}>
+            <TouchableOpacity
+              style={{ backgroundColor: '#6366F1', borderRadius: 12, paddingVertical: 14, alignItems: 'center' }}
+              onPress={() => notificationService.sendTestNotification()}
+            >
+              <Text style={{ color: '#fff', fontWeight: '700', fontSize: 14 }}>🔔 Test Push Notification</Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
         </>}
       />

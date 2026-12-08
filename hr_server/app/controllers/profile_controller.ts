@@ -103,4 +103,11 @@ export default class ProfileController {
     await user.save()
     return response.ok({ message: 'FCM token updated' })
   }
+
+  async clearFcmToken({ auth, response }: HttpContext) {
+    const user = auth.getUserOrFail()
+    user.fcmToken = null
+    await user.save()
+    return response.ok({ message: 'FCM token cleared' })
+  }
 }

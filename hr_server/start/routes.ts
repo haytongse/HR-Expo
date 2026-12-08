@@ -60,6 +60,7 @@ router
         router.post('/profile-picture', [controllers.Profile, 'updateProfilePicture' as any])
         router.get('/my-shift', [controllers.Profile, 'myShift' as any])
         router.put('/fcm-token', [controllers.Profile, 'updateFcmToken'])
+        router.delete('/fcm-token', [controllers.Profile, 'clearFcmToken'])
       })
       .prefix('account')
       .as('profile')

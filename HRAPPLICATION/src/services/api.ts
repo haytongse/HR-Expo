@@ -12,8 +12,8 @@ const api = axios.create({
 })
 
 api.interceptors.request.use(async (config) => {
-  const isAuthEndpoint = config.url?.startsWith('/auth/')
-  if (!isAuthEndpoint) {
+  const skipToken = config.url === '/auth/login' || config.url === '/auth/register'
+  if (!skipToken) {
     const token = await AsyncStorage.getItem('access_token')
     if (token) config.headers.Authorization = `Bearer ${token}`
   }
