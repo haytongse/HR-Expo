@@ -23,6 +23,9 @@ export default class Announcement extends BaseModel {
   declare createdBy: number | null
 
   @column()
+  declare campusId: number | null
+
+  @column()
   declare notified: boolean
 
   @column.dateTime({ autoCreate: true })

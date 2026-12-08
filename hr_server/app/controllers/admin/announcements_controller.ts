@@ -49,7 +49,7 @@ export default class AnnouncementsController {
       scheduledAt: scheduled_at ? DateTime.fromISO(String(scheduled_at)).toUTC() : null,
       createdBy: Number(user.id),
       campusId,
-    } as any)
+    })
 
     const base64List: string[] = Array.isArray(photos_base64) ? photos_base64 : []
     if (base64List.length > 0) {

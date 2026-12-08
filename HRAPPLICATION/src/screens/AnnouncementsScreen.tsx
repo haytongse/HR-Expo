@@ -1,7 +1,7 @@
 import React, { useState, useCallback } from 'react'
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity, Modal,
-  TextInput, ActivityIndicator, RefreshControl, Image,
+  TextInput, ActivityIndicator, RefreshControl, Image, Alert,
   ScrollView, KeyboardAvoidingView, useWindowDimensions, Platform,
 } from 'react-native'
 import { useNavigation, useFocusEffect } from '@react-navigation/native'
@@ -125,7 +125,10 @@ export default function AnnouncementsScreen() {
         photos_base64: photosBase64,
       })
       setShowCreate(false); resetCreate(); load(true)
-    } catch {}
+    } catch (e: any) {
+      const msg = e?.response?.data?.message || e?.message || 'Failed to post announcement'
+      Alert.alert('Error', msg)
+    }
     finally { setSaving(false) }
   }
 
@@ -304,35 +307,58 @@ export default function AnnouncementsScreen() {
             </TouchableOpacity>
           </ScrollView>
 
-          {/* Date Picker — inside pageSheet so it appears on top */}
-          <Modal visible={showDatePicker} transparent animationType="fade" onRequestClose={() => setShowDatePicker(false)}>
-            <View style={st.menuOverlay}>
-              <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={() => setShowDatePicker(false)} />
-              <View style={st.timePickerSheet}>
-                <View style={st.menuHandle} />
-                <Text style={st.menuTitle}>Select Date</Text>
-                <DateTimePicker mode="date" value={schedDate ?? new Date()} display="spinner" textColor="#1E293B" onValueChange={(_e, d) => { if (d) setSchedDate(d) }} style={{ width: '100%', height: 180 }} />
-                <TouchableOpacity style={st.timePickerDone} onPress={() => setShowDatePicker(false)}>
-                  <Text style={st.timePickerDoneTxt}>Done</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </Modal>
+          {/* Date Picker */}
+          {showDatePicker && (
+            Platform.OS === 'android' ? (
+              <DateTimePicker
+                mode="date"
+                value={schedDate ?? new Date()}
+                display="default"
+                minimumDate={new Date()}
+                onChange={(e, d) => { setShowDatePicker(false); if (e.type === 'set' && d) setSchedDate(d) }}
+              />
+            ) : (
+              <Modal visible transparent animationType="fade" onRequestClose={() => setShowDatePicker(false)}>
+                <View style={st.menuOverlay}>
+                  <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={() => setShowDatePicker(false)} />
+                  <View style={st.timePickerSheet}>
+                    <View style={st.menuHandle} />
+                    <Text style={st.menuTitle}>Select Date</Text>
+                    <DateTimePicker mode="date" value={schedDate ?? new Date()} display="spinner" textColor="#1E293B" onValueChange={(_e, d) => { if (d) setSchedDate(d) }} style={{ width: '100%', height: 180 }} />
+                    <TouchableOpacity style={st.timePickerDone} onPress={() => setShowDatePicker(false)}>
+                      <Text style={st.timePickerDoneTxt}>Done</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </Modal>
+            )
+          )}
 
-          {/* Time Picker — inside pageSheet */}
-          <Modal visible={showTimePicker} transparent animationType="fade" onRequestClose={() => setShowTimePicker(false)}>
-            <View style={st.menuOverlay}>
-              <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={() => setShowTimePicker(false)} />
-              <View style={st.timePickerSheet}>
-                <View style={st.menuHandle} />
-                <Text style={st.menuTitle}>Select Time</Text>
-                <DateTimePicker mode="time" value={schedTime ?? new Date()} display="spinner" textColor="#1E293B" onValueChange={(_e, d) => { if (d) setSchedTime(d) }} style={{ width: '100%', height: 180 }} />
-                <TouchableOpacity style={st.timePickerDone} onPress={() => setShowTimePicker(false)}>
-                  <Text style={st.timePickerDoneTxt}>Done</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </Modal>
+          {/* Time Picker */}
+          {showTimePicker && (
+            Platform.OS === 'android' ? (
+              <DateTimePicker
+                mode="time"
+                value={schedTime ?? new Date()}
+                display="default"
+                onChange={(e, d) => { setShowTimePicker(false); if (e.type === 'set' && d) setSchedTime(d) }}
+              />
+            ) : (
+              <Modal visible transparent animationType="fade" onRequestClose={() => setShowTimePicker(false)}>
+                <View style={st.menuOverlay}>
+                  <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={() => setShowTimePicker(false)} />
+                  <View style={st.timePickerSheet}>
+                    <View style={st.menuHandle} />
+                    <Text style={st.menuTitle}>Select Time</Text>
+                    <DateTimePicker mode="time" value={schedTime ?? new Date()} display="spinner" textColor="#1E293B" onValueChange={(_e, d) => { if (d) setSchedTime(d) }} style={{ width: '100%', height: 180 }} />
+                    <TouchableOpacity style={st.timePickerDone} onPress={() => setShowTimePicker(false)}>
+                      <Text style={st.timePickerDoneTxt}>Done</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </Modal>
+            )
+          )}
 
           {/* Photo Menu — inside pageSheet */}
           <Modal visible={showPhotoMenu} transparent animationType="fade" onRequestClose={() => setShowPhotoMenu(false)}>

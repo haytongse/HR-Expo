@@ -226,7 +226,7 @@ export const adminService = {
     const res = await api.get('/admin/announcements')
     return res.data.data ?? res.data
   },
-  async createAnnouncement(data: Pick<Announcement, 'title' | 'content'>) {
+  async createAnnouncement(data: Pick<Announcement, 'title' | 'content'> & { scheduled_at?: string }) {
     const res = await api.post('/admin/announcements', data)
     return res.data.data ?? res.data
   },

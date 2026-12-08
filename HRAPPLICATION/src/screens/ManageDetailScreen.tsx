@@ -3029,6 +3029,8 @@ function AnnouncementsSection({ onRegisterAdd }: { onRegisterAdd?: (fn: () => vo
   const [modal, setModal] = useState(false)
   const [title, setTitle] = useState('')
   const [content, setContent] = useState('')
+  const [scheduledDate, setScheduledDate] = useState<Date | null>(null)
+  const [showDatePicker, setShowDatePicker] = useState(false)
 
   const confirmClose = () => {
     showConfirm({
@@ -3037,7 +3039,7 @@ function AnnouncementsSection({ onRegisterAdd }: { onRegisterAdd?: (fn: () => vo
       icon: 'exclamation-triangle', iconColor: '#F59E0B', iconBg: '#FEF3C7',
       buttons: [
         { text: 'Keep Editing', style: 'cancel' },
-        { text: 'Discard', onPress: () => { setModal(false); setTitle(''); setContent('') } },
+        { text: 'Discard', onPress: () => { setModal(false); setTitle(''); setContent(''); setScheduledDate(null) } },
       ],
     })
   }
@@ -3057,8 +3059,11 @@ function AnnouncementsSection({ onRegisterAdd }: { onRegisterAdd?: (fn: () => vo
         { text: 'Cancel', style: 'cancel' },
         { text: 'Post', onPress: async () => {
           try {
-            await createAnnouncement({ title, content })
-            setModal(false); setTitle(''); setContent('')
+            await createAnnouncement({
+              title, content,
+              ...(scheduledDate ? { scheduled_at: scheduledDate.toISOString() } : {}),
+            })
+            setModal(false); setTitle(''); setContent(''); setScheduledDate(null)
           } catch (e: any) {
             showAlert({ title: 'Error', message: e?.response?.data?.message || e.message, icon: 'times-circle', iconColor: '#EF4444', iconBg: '#FEE2E2', buttons: [{ text: 'OK' }] })
           }
@@ -3124,6 +3129,35 @@ function AnnouncementsSection({ onRegisterAdd }: { onRegisterAdd?: (fn: () => vo
             <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
               <AppInput label="Title" placeholder="Announcement title" value={title} onChangeText={setTitle} leftIcon="bullhorn" />
               <AppInput label="Content" placeholder="Write your announcement..." value={content} onChangeText={setContent} leftIcon="file-alt" />
+              <View style={{ marginBottom: 12 }}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#64748B', marginBottom: 6 }}>Publish Date (optional)</Text>
+                <TouchableOpacity
+                  style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#F8FAFC', borderRadius: 10, borderWidth: 1, borderColor: '#E2E8F0', paddingHorizontal: 14, paddingVertical: 12 }}
+                  onPress={() => setShowDatePicker(true)}
+                >
+                  <FontAwesome5 iconStyle="solid" name="calendar-alt" size={15} color="#6366F1" />
+                  <Text style={{ marginLeft: 10, flex: 1, color: scheduledDate ? '#1E293B' : '#94A3B8', fontSize: 15 }}>
+                    {scheduledDate ? scheduledDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Post immediately'}
+                  </Text>
+                  {scheduledDate && (
+                    <TouchableOpacity onPress={() => setScheduledDate(null)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                      <FontAwesome5 iconStyle="solid" name="times-circle" size={16} color="#94A3B8" />
+                    </TouchableOpacity>
+                  )}
+                </TouchableOpacity>
+                {showDatePicker && (
+                  <DateTimePicker
+                    value={scheduledDate ?? new Date()}
+                    mode="date"
+                    display={Platform.OS === 'ios' ? 'inline' : 'default'}
+                    minimumDate={new Date()}
+                    onChange={(_e, date) => {
+                      setShowDatePicker(false)
+                      if (date) setScheduledDate(date)
+                    }}
+                  />
+                )}
+              </View>
               <AppButton title="Post" onPress={onCreate} loading={isLoading} fullWidth style={{ marginBottom: 10 }} />
               <AppButton title="Cancel" variant="danger" onPress={confirmClose} fullWidth />
               <View style={{ height: 16 }} />

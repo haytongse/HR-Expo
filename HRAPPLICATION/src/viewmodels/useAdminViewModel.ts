@@ -334,7 +334,7 @@ export const useAdminViewModel = () => {
     finally { setIsLoading(false) }
   }, [])
 
-  const createAnnouncement = async (data: Pick<Announcement, 'title' | 'content'>) => {
+  const createAnnouncement = async (data: Pick<Announcement, 'title' | 'content'> & { scheduled_at?: string }) => {
     setIsLoading(true)
     try {
       const a = await adminService.createAnnouncement(data)
