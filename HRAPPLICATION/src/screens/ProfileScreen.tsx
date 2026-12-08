@@ -19,6 +19,7 @@ import DateTimePicker from '@react-native-community/datetimepicker'
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker'
 import { useLanguage } from '../i18n/LanguageContext'
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import { adminService } from '../services/adminService'
 
 const HEADER_EXPANDED = 220
 const HEADER_COLLAPSED = 70
@@ -56,6 +57,10 @@ function ProfileContent() {
   const [showEdit, setShowEdit] = useState(false)
   const [fcmToken, setFcmToken] = useState<string | null>(null)
   const [fcmError, setFcmError] = useState<string | null>(null)
+  const [showNotifyModal, setShowNotifyModal] = useState(false)
+  const [notifyTitle, setNotifyTitle] = useState('')
+  const [notifyBody, setNotifyBody] = useState('')
+  const [notifySending, setNotifySending] = useState(false)
 
   useEffect(() => {
     AsyncStorage.getItem('fcm_token').then(t => setFcmToken(t)).catch(() => {})
@@ -178,6 +183,22 @@ function ProfileContent() {
       Alert.alert('Error', e?.response?.data?.message || 'Failed to upload photo')
     } finally {
       setUploadingPic(false)
+    }
+  }
+
+  const sendNotification = async () => {
+    if (!notifyTitle.trim()) { Alert.alert('Error', 'Title is required'); return }
+    if (!user?.id) return
+    setNotifySending(true)
+    try {
+      await adminService.notifyUser(user.id, notifyTitle.trim(), notifyBody.trim() || notifyTitle.trim())
+      setShowNotifyModal(false)
+      setNotifyTitle(''); setNotifyBody('')
+      Alert.alert('Sent', 'Push notification sent to your device.')
+    } catch (e: any) {
+      Alert.alert('Error', e?.response?.data?.message || 'Failed to send notification')
+    } finally {
+      setNotifySending(false)
     }
   }
 
@@ -352,6 +373,14 @@ function ProfileContent() {
           ) : (
             <Text style={styles.fcmEmpty}>Not registered — tap ↻ to retry</Text>
           )}
+          <TouchableOpacity
+            style={[styles.sendNotifBtn, !fcmToken && { opacity: 0.4 }]}
+            disabled={!fcmToken}
+            onPress={() => { setNotifyTitle(''); setNotifyBody(''); setShowNotifyModal(true) }}
+          >
+            <FontAwesome5 iconStyle="solid" name="bell" size={13} color="#fff" />
+            <Text style={styles.sendNotifTxt}>Send Test Notification</Text>
+          </TouchableOpacity>
         </View>
 
         {/* Sign Out */}
@@ -395,6 +424,52 @@ function ProfileContent() {
                 }}
               >
                 <Text style={styles.confirmTxt}>{t('profile_logout')}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Send Notification Modal */}
+      <Modal visible={showNotifyModal} transparent animationType="fade" onRequestClose={() => setShowNotifyModal(false)}>
+        <View style={styles.overlay}>
+          <View style={styles.editDialog}>
+            <View style={styles.editHeader}>
+              <Text style={styles.editTitle}>Send Notification</Text>
+              <TouchableOpacity onPress={() => setShowNotifyModal(false)} style={styles.editClose}>
+                <FontAwesome5 iconStyle="solid" name="times" size={16} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>Title</Text>
+              <TextInput
+                style={styles.fieldInput}
+                value={notifyTitle}
+                onChangeText={setNotifyTitle}
+                placeholder="Notification title"
+                placeholderTextColor="#CBD5E1"
+              />
+            </View>
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>Message</Text>
+              <TextInput
+                style={[styles.fieldInput, { height: 80, textAlignVertical: 'top' }]}
+                value={notifyBody}
+                onChangeText={setNotifyBody}
+                placeholder="Notification message (optional)"
+                placeholderTextColor="#CBD5E1"
+                multiline
+              />
+            </View>
+            <View style={styles.editActions}>
+              <TouchableOpacity style={styles.editCancelBtn} onPress={() => setShowNotifyModal(false)} activeOpacity={0.8}>
+                <Text style={styles.editCancelTxt}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.editSaveBtn, { backgroundColor: '#10B981' }]} onPress={sendNotification} activeOpacity={0.8} disabled={notifySending}>
+                {notifySending
+                  ? <ActivityIndicator size="small" color="#fff" />
+                  : <Text style={styles.editSaveTxt}>Send</Text>
+                }
               </TouchableOpacity>
             </View>
           </View>
@@ -579,6 +654,12 @@ const styles = StyleSheet.create({
   fcmRetry:  { padding: 4 },
   fcmValue:  { fontSize: 11, color: '#475569', fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace', lineHeight: 16 },
   fcmEmpty:  { fontSize: 12, color: '#94A3B8', fontStyle: 'italic' },
+  sendNotifBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    marginTop: 12, backgroundColor: '#10B981', borderRadius: 12,
+    paddingVertical: 10, paddingHorizontal: 16,
+  },
+  sendNotifTxt: { fontSize: 13, fontWeight: '700', color: '#fff' },
 
   // Sign out
   signOutBtn: {
