@@ -10,6 +10,7 @@ import { useDispatch } from 'react-redux'
 import { useAuthViewModel } from '../viewmodels/useAuthViewModel'
 import { updateUser } from '../store/authSlice'
 import { authService } from '../services/authService'
+import { notificationService } from '../services/notificationService'
 import { SERVER_URL } from '../services/api'
 import FontAwesome5 from '@react-native-vector-icons/fontawesome5'
 import { version } from '../../package.json'
@@ -54,9 +55,11 @@ function ProfileContent() {
   const [showSignOut, setShowSignOut] = useState(false)
   const [showEdit, setShowEdit] = useState(false)
   const [fcmToken, setFcmToken] = useState<string | null>(null)
+  const [fcmError, setFcmError] = useState<string | null>(null)
 
   useEffect(() => {
     AsyncStorage.getItem('fcm_token').then(t => setFcmToken(t)).catch(() => {})
+    AsyncStorage.getItem('fcm_token_error').then(e => setFcmError(e)).catch(() => {})
   }, [])
   const [saving, setSaving] = useState(false)
   const [uploadingPic, setUploadingPic] = useState(false)
@@ -329,11 +332,25 @@ function ProfileContent() {
           <View style={styles.fcmHeader}>
             <FontAwesome5 iconStyle="solid" name="bell" size={12} color="#6366F1" />
             <Text style={styles.fcmLabel}>FCM Push Token</Text>
+            <TouchableOpacity
+              style={styles.fcmRetry}
+              onPress={async () => {
+                await notificationService.registerToken()
+                const t = await AsyncStorage.getItem('fcm_token').catch(() => null)
+                const e = await AsyncStorage.getItem('fcm_token_error').catch(() => null)
+                setFcmToken(t)
+                setFcmError(e)
+              }}
+            >
+              <FontAwesome5 iconStyle="solid" name="sync-alt" size={11} color="#6366F1" />
+            </TouchableOpacity>
           </View>
           {fcmToken ? (
             <Text style={styles.fcmValue} selectable numberOfLines={3}>{fcmToken}</Text>
+          ) : fcmError ? (
+            <Text style={[styles.fcmEmpty, { color: '#EF4444' }]}>Error: {fcmError}</Text>
           ) : (
-            <Text style={styles.fcmEmpty}>Not registered yet — log out and log back in</Text>
+            <Text style={styles.fcmEmpty}>Not registered — tap ↻ to retry</Text>
           )}
         </View>
 
@@ -557,8 +574,9 @@ const styles = StyleSheet.create({
     shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 10,
     shadowOffset: { width: 0, height: 2 }, elevation: 2,
   },
-  fcmHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
-  fcmLabel:  { fontSize: 11, fontWeight: '700', color: '#6366F1', textTransform: 'uppercase', letterSpacing: 0.6 },
+  fcmHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8, flex: 1 },
+  fcmLabel:  { flex: 1, fontSize: 11, fontWeight: '700', color: '#6366F1', textTransform: 'uppercase', letterSpacing: 0.6 },
+  fcmRetry:  { padding: 4 },
   fcmValue:  { fontSize: 11, color: '#475569', fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace', lineHeight: 16 },
   fcmEmpty:  { fontSize: 12, color: '#94A3B8', fontStyle: 'italic' },
 

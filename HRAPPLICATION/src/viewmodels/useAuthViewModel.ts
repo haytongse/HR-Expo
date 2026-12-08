@@ -19,7 +19,6 @@ export const useAuthViewModel = () => {
     // Best-effort: clear FCM token from server so the device won't receive push
     // notifications after logout. Must happen before AsyncStorage token is removed.
     authService.clearFcmToken().catch(() => {})
-    notificationService.cancelCheckReminders().catch(() => {})
     notificationService.clearStoredToken().catch(() => {})
     await authService.logout()
     dispatch(logout())
