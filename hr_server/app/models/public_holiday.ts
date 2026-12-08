@@ -28,6 +28,9 @@ export default class PublicHoliday extends BaseModel {
   @column()
   declare day: number
 
+  @column()
+  declare campusId: number | null
+
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
 

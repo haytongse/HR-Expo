@@ -278,4 +278,7 @@ export const adminService = {
     })
     return res.data
   },
+  async notifyUser(userId: number, title: string, body: string): Promise<void> {
+    await api.post(`/admin/users/${userId}/notify`, { title, body })
+  },
 }

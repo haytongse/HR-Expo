@@ -17,6 +17,7 @@ export interface User {
   allowWifi?: boolean | null
   noCheckOut?: boolean | null
   allowOutside?: boolean | null
+  hasFcmToken?: boolean
 }
 
 export interface CampusWifi {

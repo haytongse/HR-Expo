@@ -2,6 +2,7 @@ import User from '#models/user'
 import UserShiftSchedule from '#models/user_shift_schedule'
 import { createUserValidator } from '#validators/user'
 import type { HttpContext } from '@adonisjs/core/http'
+import { sendPushNotification } from '#services/notification_service'
 
 const serializeUser = (u: User, shiftSchedule?: any) => ({
   id: u.id,
@@ -22,6 +23,7 @@ const serializeUser = (u: User, shiftSchedule?: any) => ({
   createdAt: u.createdAt,
   updatedAt: u.updatedAt,
   shiftSchedule: shiftSchedule ?? null,
+  hasFcmToken: !!u.fcmToken,
 })
 
 export default class AdminUsersController {
@@ -142,5 +144,18 @@ export default class AdminUsersController {
     }
 
     return response.ok({ created: created.length, errors })
+  }
+
+  async notify({ params, request, response }: HttpContext) {
+    const user = await User.find(params.id)
+    if (!user) return response.notFound({ message: 'User not found' })
+    if (!user.fcmToken) return response.badRequest({ message: 'User has no FCM token' })
+
+    const title = String(request.input('title') ?? '').trim()
+    const body  = String(request.input('body')  ?? '').trim()
+    if (!title) return response.badRequest({ message: 'title is required' })
+
+    await sendPushNotification(user.fcmToken, title, body, { type: 'admin_message' })
+    return response.ok({ message: 'Notification sent' })
   }
 }

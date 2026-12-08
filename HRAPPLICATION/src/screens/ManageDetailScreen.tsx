@@ -467,6 +467,13 @@ function UsersSection({ onRegisterAdd, highlightUserId }: { onRegisterAdd?: (fn:
   const [assignItem, setAssignItem]         = useState<User | null>(null)
   const [selectedShiftId, setSelectedShiftId] = useState<number | null>(null)
 
+  // Push notification modal state
+  const [notifyModal, setNotifyModal]       = useState(false)
+  const [notifyUser, setNotifyUser]         = useState<User | null>(null)
+  const [notifyTitle, setNotifyTitle]       = useState('')
+  const [notifyBody, setNotifyBody]         = useState('')
+  const [notifySending, setNotifySending]   = useState(false)
+
   // Rotation modal state
   const [rotationModal, setRotationModal]   = useState(false)
   const [rotationUser, setRotationUser]     = useState<User | null>(null)
@@ -1083,6 +1090,20 @@ function UsersSection({ onRegisterAdd, highlightUserId }: { onRegisterAdd?: (fn:
                 </TouchableOpacity>
                 <View style={s.userItemDivider} />
                 <TouchableOpacity
+                  style={[s.userItemBtn, !item.hasFcmToken && { opacity: 0.35 }]}
+                  disabled={!item.hasFcmToken}
+                  onPress={() => {
+                    setNotifyUser(item)
+                    setNotifyTitle('')
+                    setNotifyBody('')
+                    setNotifyModal(true)
+                  }}
+                >
+                  <FontAwesome5 iconStyle="solid" name="bell" size={14} color="#10B981" />
+                  <Text style={[s.userItemBtnTxt, { color: '#10B981' }]}>Notify</Text>
+                </TouchableOpacity>
+                <View style={s.userItemDivider} />
+                <TouchableOpacity
                   style={[s.userItemBtn, hasCheckIns && { opacity: 0.35 }]}
                   onPress={() => onDelete(item.id, item.fullName || item.email)}
                   disabled={hasCheckIns}
@@ -1673,6 +1694,78 @@ function UsersSection({ onRegisterAdd, highlightUserId }: { onRegisterAdd?: (fn:
           </KeyboardAvoidingView>
         </View>
         <AppAlert {...groupDayOffConfirmProps} useModal={false} />
+      </Modal>
+
+      {/* Push Notification Modal */}
+      <Modal visible={notifyModal} transparent animationType="fade" onRequestClose={() => setNotifyModal(false)}>
+        <View style={s.overlay}>
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <View style={[s.sheet, { borderRadius: 24, margin: 20, padding: 24 }]}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: '#D1FAE5', alignItems: 'center', justifyContent: 'center' }}>
+                    <FontAwesome5 iconStyle="solid" name="bell" size={18} color="#10B981" />
+                  </View>
+                  <View>
+                    <Text style={{ fontSize: 16, fontWeight: '800', color: '#1E293B' }}>Send Notification</Text>
+                    <Text style={{ fontSize: 12, color: '#64748B' }} numberOfLines={1}>{notifyUser?.fullName || notifyUser?.email}</Text>
+                  </View>
+                </View>
+                <TouchableOpacity onPress={() => setNotifyModal(false)} style={s.sheetCloseBtn}>
+                  <FontAwesome5 iconStyle="solid" name="times" size={18} color="#64748B" />
+                </TouchableOpacity>
+              </View>
+
+              <AppInput
+                label="Title *"
+                placeholder="Notification title"
+                value={notifyTitle}
+                onChangeText={setNotifyTitle}
+                leftIcon="heading"
+              />
+              <AppInput
+                label="Message"
+                placeholder="Notification body (optional)"
+                value={notifyBody}
+                onChangeText={setNotifyBody}
+                leftIcon="comment-alt"
+                multiline
+              />
+
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
+                <TouchableOpacity
+                  style={{ flex: 1, paddingVertical: 14, borderRadius: 14, backgroundColor: '#F1F5F9', alignItems: 'center' }}
+                  onPress={() => setNotifyModal(false)}
+                >
+                  <Text style={{ fontWeight: '700', color: '#64748B' }}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[{ flex: 1, paddingVertical: 14, borderRadius: 14, backgroundColor: '#10B981', alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 8 },
+                    (!notifyTitle.trim() || notifySending) && { opacity: 0.5 }]}
+                  disabled={!notifyTitle.trim() || notifySending}
+                  onPress={async () => {
+                    if (!notifyUser || !notifyTitle.trim()) return
+                    setNotifySending(true)
+                    try {
+                      await adminService.notifyUser(notifyUser.id, notifyTitle.trim(), notifyBody.trim())
+                      setNotifyModal(false)
+                      showAlert({ title: 'Sent!', message: `Notification sent to ${notifyUser.fullName || notifyUser.email}`, icon: 'check-circle', iconColor: '#10B981', iconBg: '#D1FAE5', buttons: [{ text: 'OK' }] })
+                    } catch (e: any) {
+                      showAlert({ title: 'Failed', message: e?.response?.data?.message ?? e?.message ?? 'Failed to send', icon: 'times-circle', iconColor: '#EF4444', iconBg: '#FEE2E2', buttons: [{ text: 'OK' }] })
+                    } finally {
+                      setNotifySending(false)
+                    }
+                  }}
+                >
+                  {notifySending
+                    ? <ActivityIndicator size="small" color="#fff" />
+                    : <FontAwesome5 iconStyle="solid" name="paper-plane" size={14} color="#fff" />}
+                  <Text style={{ fontWeight: '700', color: '#fff' }}>Send</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </KeyboardAvoidingView>
+        </View>
       </Modal>
 
       <AppAlert {...alertProps} />

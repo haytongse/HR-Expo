@@ -2,8 +2,7 @@ import ShiftRotation from '#models/shift_rotation'
 import type { HttpContext } from '@adonisjs/core/http'
 
 export default class ShiftRotationsController {
-  async index({ auth, response }: HttpContext) {
-    const admin = auth.getUserOrFail()
+  async index({ response }: HttpContext) {
     const rotations = await ShiftRotation.query()
       .preload('shiftA')
       .preload('shiftB')

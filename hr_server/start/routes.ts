@@ -152,6 +152,7 @@ router
         router.post('/users/import', [AdminUsersController, 'importUsers'])
         router.put('/users/:id', [AdminUsersController, 'update'])
         router.delete('/users/:id', [AdminUsersController, 'destroy'])
+        router.post('/users/:id/notify', [AdminUsersController, 'notify'])
 
         // Timetables
         router.get('/timetables', [AdminTimetablesController, 'index'])
