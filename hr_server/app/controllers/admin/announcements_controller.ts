@@ -94,4 +94,50 @@ export default class AnnouncementsController {
     await announcement.delete()
     return response.ok({ message: 'Deleted' })
   }
+
+  async triggerScheduler({ response }: HttpContext) {
+    const nowUtc = DateTime.now().toUTC().toSQL()!
+
+    const pending = await Announcement.query()
+      .whereNotNull('scheduled_at')
+      .where('scheduled_at', '<=', nowUtc)
+      .where('notified', 0)
+
+    if (pending.length === 0) {
+      return response.ok({ message: 'No pending scheduled announcements', sent: 0 })
+    }
+
+    let sent = 0
+    const results: { id: number; title: string; tokens: number; error?: string }[] = []
+
+    for (const announcement of pending) {
+      try {
+        const tokenQuery = db.from('users').whereNotNull('fcm_token').select('fcm_token')
+        const campusId = (announcement as any).campusId ?? null
+        if (campusId !== null) tokenQuery.where('campus_id', campusId)
+
+        const rows: { fcm_token: string }[] = await tokenQuery
+        const tokens = rows.map((r) => r.fcm_token).filter(Boolean)
+
+        if (tokens.length > 0) {
+          await sendPushNotifications(
+            tokens,
+            announcement.title,
+            announcement.body ?? 'New announcement posted',
+            { type: 'announcement', id: String(announcement.id) }
+          )
+          sent++
+        }
+
+        results.push({ id: announcement.id, title: announcement.title, tokens: tokens.length })
+      } catch (e: any) {
+        results.push({ id: announcement.id, title: announcement.title, tokens: 0, error: e?.message })
+      }
+
+      announcement.notified = true
+      await announcement.save()
+    }
+
+    return response.ok({ message: `Processed ${pending.length} announcement(s)`, sent, results })
+  }
 }

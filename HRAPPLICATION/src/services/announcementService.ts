@@ -54,6 +54,11 @@ export const announcementService = {
     await api.delete(`/admin/announcements/${id}`)
   },
 
+  async triggerScheduler(): Promise<{ message: string; sent: number; results: { id: number; title: string; tokens: number; error?: string }[] }> {
+    const res = await api.post('/admin/announcements/trigger-scheduler')
+    return res.data
+  },
+
   photoUrl(path: string): string {
     return `${SERVER_URL}${path}`
   },

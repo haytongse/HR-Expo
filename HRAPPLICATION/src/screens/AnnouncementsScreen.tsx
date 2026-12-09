@@ -50,6 +50,7 @@ export default function AnnouncementsScreen() {
   const [photosBase64, setPhotosBase64]   = useState<string[]>([])
   const [showPhotoMenu, setShowPhotoMenu] = useState(false)
   const [saving, setSaving]               = useState(false)
+  const [triggering, setTriggering]       = useState(false)
   const [deleteTarget, setDeleteTarget]   = useState<Announcement | null>(null)
   const [galleryPhotos, setGalleryPhotos] = useState<string[]>([])
   const [galleryIdx, setGalleryIdx]       = useState(0)
@@ -113,6 +114,26 @@ export default function AnnouncementsScreen() {
   const timeLabel = schedTime
     ? `${String(schedTime.getHours()).padStart(2,'0')}:${String(schedTime.getMinutes()).padStart(2,'0')}`
     : 'Set time'
+
+  const handleTrigger = async () => {
+    setTriggering(true)
+    try {
+      const res = await announcementService.triggerScheduler()
+      Alert.alert(
+        'Scheduler Result',
+        res.results.length === 0
+          ? 'No pending scheduled announcements found.'
+          : res.results.map(r =>
+              `• "${r.title}"\n  Devices: ${r.tokens}${r.error ? `\n  Error: ${r.error}` : ''}`
+            ).join('\n\n')
+      )
+      load(true)
+    } catch (e: any) {
+      Alert.alert('Error', e?.response?.data?.message || e.message)
+    } finally {
+      setTriggering(false)
+    }
+  }
 
   const handleCreate = async () => {
     if (!title.trim()) return
@@ -196,9 +217,17 @@ export default function AnnouncementsScreen() {
           <Text style={st.headerSub}>{items.length} posts</Text>
         </View>
         {isAdmin && (
-          <TouchableOpacity style={st.addBtn} onPress={() => setShowCreate(true)}>
-            <FontAwesome5 iconStyle="solid" name="plus" size={22} color="#fff" />
-          </TouchableOpacity>
+          <>
+            <TouchableOpacity style={[st.addBtn, { marginRight: 8, backgroundColor: 'rgba(255,255,255,0.2)' }]} onPress={handleTrigger} disabled={triggering}>
+              {triggering
+                ? <ActivityIndicator size="small" color="#fff" />
+                : <FontAwesome5 iconStyle="solid" name="bolt" size={18} color="#fff" />
+              }
+            </TouchableOpacity>
+            <TouchableOpacity style={st.addBtn} onPress={() => setShowCreate(true)}>
+              <FontAwesome5 iconStyle="solid" name="plus" size={22} color="#fff" />
+            </TouchableOpacity>
+          </>
         )}
       </View>
 
@@ -229,14 +258,14 @@ export default function AnnouncementsScreen() {
       {/* Create Modal */}
       <Modal visible={showCreate} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => { setShowCreate(false); resetCreate() }}>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <ScrollView style={st.formSheet} contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
-
+          <View style={[st.formSheet, { paddingTop: insets.top + 12 }]}>
             <View style={st.formHeader}>
               <Text style={st.formTitle}>New Announcement</Text>
               <TouchableOpacity onPress={() => { setShowCreate(false); resetCreate() }} style={st.formClose}>
                 <FontAwesome5 iconStyle="solid" name="times" size={22} color="#64748B" />
               </TouchableOpacity>
             </View>
+          <ScrollView contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
 
             <Text style={st.label}>Title <Text style={{ color: '#EF4444' }}>*</Text></Text>
             <TextInput style={st.input} value={title} onChangeText={setTitle} placeholder="Announcement title" placeholderTextColor="#94A3B8" />
@@ -306,6 +335,7 @@ export default function AnnouncementsScreen() {
               {saving ? <ActivityIndicator color="#fff" /> : <Text style={st.saveBtnTxt}>Post Announcement</Text>}
             </TouchableOpacity>
           </ScrollView>
+          </View>
 
           {/* Date Picker */}
           {showDatePicker && (
@@ -460,7 +490,7 @@ const st = StyleSheet.create({
   emptyTitle: { fontSize: 16, fontWeight: '700', color: '#94A3B8' },
   emptyAddBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#6366F1', paddingHorizontal: 18, paddingVertical: 10, borderRadius: 12, marginTop: 4 },
   emptyAddTxt: { fontSize: 14, fontWeight: '700', color: '#fff' },
-  formSheet: { flex: 1, backgroundColor: '#fff', padding: 20 },
+  formSheet: { flex: 1, backgroundColor: '#fff', paddingHorizontal: 20, paddingBottom: 0 },
   formHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
   formTitle: { fontSize: 20, fontWeight: '800', color: '#1E293B' },
   formClose: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' },

@@ -227,6 +227,7 @@ router
         router.get('/announcements', [AdminAnnouncementsController, 'index'])
         router.post('/announcements', [AdminAnnouncementsController, 'store'])
         router.delete('/announcements/:id', [AdminAnnouncementsController, 'destroy'])
+        router.post('/announcements/trigger-scheduler', [AdminAnnouncementsController, 'triggerScheduler'])
 
         // Document Numbering (admin CRUD + counter actions)
         router.get('/document-numbering', [AdminDocumentNumberingController, 'index'])
